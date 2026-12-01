@@ -1,0 +1,49 @@
+id: cross-join-01
+titre: Grille étudiants × cours en Informatique
+notion: 08-cross-join
+difficulte: facile
+schema: university
+enonce: |
+  Le département nommé `Informatique` prépare une grille de suivi : une
+  ligne pour **chaque combinaison** d'un étudiant de la filière
+  Informatique (`students.department_id`) et d'un cours du département
+  Informatique (`courses.department_id`), qu'il y ait une inscription ou
+  non.
+
+  Utilise un `CROSS JOIN` entre les étudiants et les cours, et filtre les
+  deux côtés sur le département.
+
+  Colonnes attendues : `student_id`, `course_code`.
+  Tri : `student_id` croissant, puis `course_code` croissant.
+ordre_important: true
+solution: |
+  SELECT s.id AS student_id,
+         c.code AS course_code
+  FROM departments d
+  JOIN students s ON s.department_id = d.id
+  CROSS JOIN courses c
+  WHERE d.name = 'Informatique'
+    AND c.department_id = d.id
+  ORDER BY student_id, course_code;
+requete_piege: |
+  SELECT s.id AS student_id,
+         c.code AS course_code
+  FROM departments d
+  JOIN students s ON s.department_id = d.id
+  CROSS JOIN courses c
+  WHERE d.name = 'Informatique'
+  ORDER BY student_id, course_code;
+indices:
+  - "La grille contient (nombre d'étudiants d'Informatique) × (nombre de cours d'Informatique) lignes. Compte les deux avant d'écrire la requête."
+  - "Le `CROSS JOIN` associe chaque étudiant à **tous** les cours de la table. Le filtre sur le département doit donc aussi porter sur les cours."
+  - "Après le `CROSS JOIN courses c`, ajoute `AND c.department_id = d.id` à la condition sur `d.name`."
+explication: |
+  On part du département Informatique, on joint ses étudiants, puis le
+  `CROSS JOIN` associe chaque étudiant à chaque cours ; la condition
+  `c.department_id = d.id` ne garde que les cours du même département.
+  Dans les données visibles : 5 étudiants (1, 2, 5, 8, 11) × 5 cours
+  (INF101, INF201, INF301, INF302, INF401) = 25 lignes.
+
+  La requête piège ne filtre que les étudiants : chacun est associé aux
+  10 cours de l'université, y compris Analyse, Mécanique ou Logique.
+  Résultat : 5 × 10 = 50 lignes au lieu de 25.

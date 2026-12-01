@@ -1,0 +1,52 @@
+id: inner-join-04
+titre: Paiements différés
+notion: 01-inner-join
+difficulte: moyen
+schema: shop
+enonce: |
+  La comptabilité suit les paiements fractionnés. Elle veut la liste des
+  paiements encaissés un **jour** strictement postérieur au jour de la
+  commande correspondante (un paiement le jour même, quelle que soit
+  l'heure, n'est pas différé). Toutes les commandes sont concernées, quel
+  que soit leur statut.
+
+  `paid_on` est la date du paiement, sans l'heure.
+
+  Colonnes attendues : `payment_id`, `order_id`, `order_date`, `paid_on`, `amount`.
+  Tri : `payment_id` croissant.
+ordre_important: true
+solution: |
+  SELECT p.id AS payment_id,
+         o.id AS order_id,
+         o.order_date,
+         p.paid_at::date AS paid_on,
+         p.amount
+  FROM payments p
+  JOIN orders o ON o.id = p.order_id
+  WHERE p.paid_at::date > o.order_date
+  ORDER BY payment_id;
+requete_piege: |
+  SELECT p.id AS payment_id,
+         o.id AS order_id,
+         o.order_date,
+         p.paid_at::date AS paid_on,
+         p.amount
+  FROM payments p
+  JOIN orders o ON o.id = p.order_id
+  WHERE p.paid_at > o.order_date
+  ORDER BY payment_id;
+indices:
+  - "Chaque paiement doit d'abord être relié à sa commande pour connaître la date de commande."
+  - "`paid_at` est un horodatage (date et heure), `order_date` une simple date. Compare deux valeurs de même nature."
+  - "Convertis l'horodatage en date avec `p.paid_at::date` avant de le comparer à `o.order_date`."
+explication: |
+  La jointure `o.id = p.order_id` donne à chaque paiement la date de sa
+  commande. En convertissant `paid_at` en date, on compare des jours : dans
+  les données visibles, seuls les paiements 6 (commande 5), 10 et 11
+  (commande 8) ont été encaissés un jour plus tard.
+
+  La requête piège compare directement l'horodatage à la date. PostgreSQL
+  convertit alors `order_date` en horodatage à minuit (`2026-03-10
+  00:00:00`). Un paiement fait le jour même à 08:06 est « après minuit » :
+  la condition est vraie pour les 13 paiements, alors que 10 d'entre eux
+  ont été faits le jour de la commande.

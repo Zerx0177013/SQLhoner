@@ -1,0 +1,49 @@
+id: fan-out-01
+titre: Étudiants par département
+notion: 11-fan-out
+difficulte: facile
+schema: university
+enonce: |
+  Le doyen veut savoir combien d'**étudiants différents** ont suivi au moins
+  un cours de chaque département, toutes années confondues. Un étudiant qui a
+  suivi trois cours d'un même département, ou redoublé un cours, ne compte
+  qu'une fois pour ce département. Le département d'un cours est
+  `courses.department_id` (la filière de l'étudiant ne compte pas).
+
+  Utilise des jointures internes `departments` → `courses` → `enrollments` :
+  les départements sans aucune inscription n'apparaissent pas.
+
+  Colonnes attendues : `department_name`, `nb_students`.
+  Tri : `nb_students` décroissant, puis `department_name` croissant.
+ordre_important: true
+solution: |
+  SELECT d.name AS department_name,
+         COUNT(DISTINCT e.student_id) AS nb_students
+  FROM departments d
+  JOIN courses c ON c.department_id = d.id
+  JOIN enrollments e ON e.course_id = c.id
+  GROUP BY d.id, d.name
+  ORDER BY nb_students DESC, department_name;
+requete_piege: |
+  SELECT d.name AS department_name,
+         COUNT(e.student_id) AS nb_students
+  FROM departments d
+  JOIN courses c ON c.department_id = d.id
+  JOIN enrollments e ON e.course_id = c.id
+  GROUP BY d.id, d.name
+  ORDER BY nb_students DESC, department_name;
+indices:
+  - Après la jointure, il y a une ligne par inscription, pas une ligne par étudiant.
+  - Un même étudiant apparaît sur plusieurs lignes d'un département s'il a suivi plusieurs de ses cours.
+  - Compte les identifiants d'étudiants sans répétition.
+explication: |
+  Chaque département se démultiplie en ses cours, puis chaque cours en ses
+  inscriptions : après la jointure, il y a une ligne par inscription. Compter
+  les lignes (ou `COUNT(e.student_id)`, qui ne fait qu'ignorer les NULL)
+  compte donc les inscriptions. `COUNT(DISTINCT e.student_id)` ne garde
+  qu'une occurrence de chaque étudiant par département.
+
+  `requete_piege` donne 10 étudiants en Informatique au lieu de 5 et 9 en
+  Mathématiques au lieu de 3 : les étudiants qui suivent plusieurs cours du
+  département, ou qui redoublent (étudiant 7 en MAT101), sont comptés
+  plusieurs fois.

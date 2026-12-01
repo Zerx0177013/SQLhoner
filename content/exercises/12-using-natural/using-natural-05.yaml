@@ -1,0 +1,48 @@
+id: using-natural-05
+titre: Recette par salle
+notion: 12-using-natural
+difficulte: moyen
+schema: cinema
+enonce: |
+  Le gérant veut, pour **chaque salle**, le nombre de billets vendus pour les
+  séances de cette salle et la recette correspondante. Une salle sans séance
+  ou sans billet apparaît avec 0 et 0.
+
+  Colonnes attendues : `room_name`, `nb_tickets`, `revenue`.
+  Tri : `room_name` croissant.
+ordre_important: true
+solution: |
+  SELECT r.name AS room_name,
+         COUNT(t.id) AS nb_tickets,
+         COALESCE(SUM(t.price), 0) AS revenue
+  FROM rooms r
+  LEFT JOIN screenings s ON s.room_id = r.id
+  LEFT JOIN tickets t ON t.screening_id = s.id
+  GROUP BY r.id, r.name
+  ORDER BY room_name;
+requete_piege: |
+  SELECT r.name AS room_name,
+         COUNT(ts.seat) AS nb_tickets,
+         COALESCE(SUM(ts.price), 0) AS revenue
+  FROM rooms r
+  LEFT JOIN (tickets NATURAL JOIN screenings) ts
+         ON ts.room_id = r.id
+  GROUP BY r.id, r.name
+  ORDER BY room_name;
+indices:
+  - Un billet est rattaché à une salle par l'intermédiaire de sa séance.
+  - Une jointure « automatique » compare toutes les colonnes de même nom ; regarde quelles colonnes `tickets` et `screenings` ont réellement en commun.
+  - Écris la condition de jointure entre billets et séances explicitement (`ON t.screening_id = s.id`), en jointure externe pour garder les salles vides.
+explication: |
+  Le lien entre un billet et sa séance passe par `tickets.screening_id`,
+  qui ne porte pas le même nom que `screenings.id` : il faut l'écrire dans
+  un `ON`. Les deux `LEFT JOIN` gardent la Salle Truffaut, sans séance, et
+  `COUNT(t.id)` lui donne 0.
+
+  `requete_piege` utilise `tickets NATURAL JOIN screenings`. La seule
+  colonne commune aux deux tables est `id` : la jointure associe le billet
+  n° 5 à la séance n° 5, sans rapport avec la séance réelle du billet. Sur
+  les données visibles, la requête renvoie des nombres plausibles mais faux
+  (Salle Lumière : 4 billets au lieu de 11) ; sur les données cachées, les
+  identifiants de billets et de séances ne se recouvrent pas et toutes les
+  salles tombent à 0.

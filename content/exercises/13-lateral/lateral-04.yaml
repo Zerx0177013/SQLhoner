@@ -1,0 +1,70 @@
+id: lateral-04
+titre: Montant des deux dernières commandes livrées
+notion: 13-lateral
+difficulte: difficile
+schema: shop
+enonce: |
+  Pour estimer le panier récent, le marketing veut, pour chaque client, le
+  **montant total de ses deux commandes livrées les plus récentes**
+  (`status = 'delivered'` ; les autres statuts sont ignorés). Si le client
+  n'a qu'une commande livrée, on prend celle-là. Les clients sans aucune
+  commande livrée n'apparaissent pas.
+  « Plus récentes » : `order_date` décroissante, puis `id` décroissant en
+  cas d'égalité.
+
+  Le montant d'une commande est la somme de `quantity * unit_price` de ses
+  lignes (`order_items`).
+
+  Colonnes attendues : `customer_id`, `nb_orders`, `recent_amount`
+  (`nb_orders` est le nombre de commandes retenues : 1 ou 2).
+  Tri : `customer_id` croissant.
+ordre_important: true
+solution: |
+  SELECT c.id AS customer_id,
+         COUNT(DISTINCT o.id) AS nb_orders,
+         SUM(oi.quantity * oi.unit_price) AS recent_amount
+  FROM customers c
+  CROSS JOIN LATERAL (
+    SELECT id
+    FROM orders
+    WHERE customer_id = c.id
+      AND status = 'delivered'
+    ORDER BY order_date DESC, id DESC
+    LIMIT 2
+  ) o
+  JOIN order_items oi ON oi.order_id = o.id
+  GROUP BY c.id
+  ORDER BY c.id;
+requete_piege: |
+  SELECT c.id AS customer_id,
+         COUNT(DISTINCT o.id) AS nb_orders,
+         SUM(oi.quantity * oi.unit_price) AS recent_amount
+  FROM customers c
+  CROSS JOIN LATERAL (
+    SELECT id, status
+    FROM orders
+    WHERE customer_id = c.id
+    ORDER BY order_date DESC, id DESC
+    LIMIT 2
+  ) o
+  JOIN order_items oi ON oi.order_id = o.id
+  WHERE o.status = 'delivered'
+  GROUP BY c.id
+  ORDER BY c.id;
+indices:
+  - "Procède en deux temps : choisir les deux bonnes commandes de chaque client, puis additionner leurs lignes."
+  - "Le choix des deux commandes se fait par client, avec un tri et une limite qui voient le client courant. Joindre `order_items` avant de limiter limiterait des lignes, pas des commandes."
+  - "Le filtre sur le statut doit s'appliquer **avant** le `LIMIT 2`, donc dans la sous-requête."
+explication: |
+  La sous-requête latérale sélectionne, pour chaque client, ses commandes
+  livrées, les trie de la plus récente à la plus ancienne et en garde
+  deux. Ce n'est qu'ensuite qu'on joint `order_items` et qu'on additionne :
+  la limite porte bien sur des commandes, pas sur des lignes de commande.
+
+  La requête piège prend les deux commandes les plus récentes **puis**
+  retire celles qui ne sont pas livrées. Si l'une des deux n'est pas livrée,
+  il n'en reste qu'une, alors qu'une commande livrée plus ancienne aurait dû
+  la remplacer. Visible : le client 5 a pour commandes récentes 6 (expédiée)
+  puis 5 et 12 (livrées) ; la requête piège ne compte que la 5 au lieu de 5
+  et 12. Caché : le client 203 a 512, puis 504 (annulée), puis 503 ; la
+  requête piège ne compte que 512.

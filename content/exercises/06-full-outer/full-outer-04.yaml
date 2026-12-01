@@ -1,0 +1,57 @@
+id: full-outer-04
+titre: Petits prix et catégories
+notion: 06-full-outer
+difficulte: difficile
+schema: shop
+enonce: |
+  Pour une opération « petits prix », le responsable du catalogue
+  s'intéresse aux produits dont le prix catalogue (`products.price`) est
+  **strictement inférieur à 100 €**. Il veut un rapprochement complet :
+  - chaque produit à moins de 100 € apparaît une fois, avec le nom de sa
+    catégorie directe, ou `category_name` à NULL s'il n'a pas de
+    catégorie ;
+  - chaque catégorie qui n'a **aucun produit direct à moins de 100 €**
+    apparaît une fois, avec `product_name` à NULL ;
+  - les produits à 100 € ou plus n'apparaissent pas.
+
+  Colonnes attendues : `category_name`, `product_name`.
+  L'ordre des lignes n'a pas d'importance.
+ordre_important: false
+solution: |
+  SELECT c.name AS category_name,
+         p.name AS product_name
+  FROM categories c
+  FULL JOIN (
+      SELECT id, name, category_id
+      FROM products
+      WHERE price < 100
+  ) p ON p.category_id = c.id;
+requete_piege: |
+  SELECT c.name AS category_name,
+         p.name AS product_name
+  FROM categories c
+  FULL JOIN products p ON p.category_id = c.id
+  WHERE p.price < 100;
+indices:
+  - "Il faut garder des orphelins des deux côtés. Demande-toi ensuite à quel moment appliquer la condition sur le prix : avant ou après la jointure ?"
+  - "Une condition du `WHERE` sur `p.price` est inconnue pour les lignes où `p` est NULL : ces catégories orphelines disparaissent. Et une condition dans le `ON` ne supprime pas un produit, elle le transforme en orphelin. Réduis la table des produits avant de joindre."
+  - "Joins `categories` à une sous-requête `(SELECT id, name, category_id FROM products WHERE price < 100) p`, sans `WHERE` après la jointure."
+explication: |
+  La sous-requête ne garde que les produits à moins de 100 € ; le
+  `FULL JOIN` rapproche ensuite ces produits des catégories et garde les
+  orphelins des deux côtés. Dans les données visibles : 7 produits à
+  moins de 100 € avec leur catégorie (Souris, Clavier et Webcam pour
+  Informatique, Enceinte pour Audio, Lampe pour Maison, Bouilloire pour
+  Cuisine, Roman pour Livres), 2 sans catégorie (Câble USB-C, Carte
+  cadeau 50 €), et 3 catégories sans produit direct à moins de 100 € :
+  Électronique et Jardin (aucun produit), et Ordinateurs portables (son
+  seul produit coûte 1299 €). Total : 12 lignes.
+
+  La requête piège filtre après la jointure. Pour les catégories
+  orphelines, `p.price` est NULL et `NULL < 100` n'est pas vrai :
+  Électronique, Jardin et Ordinateurs portables disparaissent, 9 lignes au
+  lieu de 12. Le `WHERE` sur la table de droite a transformé le `FULL
+  JOIN` en jointure à gauche seulement. Déplacer la condition dans le `ON`
+  ne marche pas non plus : le Casque audio, le Robot pâtissier et
+  l'Ordinateur portable ne trouveraient plus de catégorie et sortiraient
+  comme orphelins avec `category_name` NULL (15 lignes).

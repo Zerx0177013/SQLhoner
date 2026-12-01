@@ -1,0 +1,54 @@
+id: self-join-05
+titre: Parrain et grand-parrain
+notion: 07-self-join
+difficulte: difficile
+schema: shop
+enonce: |
+  Le programme de parrainage récompense deux niveaux. Pour **chaque
+  client**, l'équipe veut le nom de son parrain (`customers.referred_by`)
+  et le nom du parrain de son parrain (le « grand-parrain »).
+
+  - Les noms sont au format `prénom nom`, séparés par une espace
+    (ex. `Julie Bernard`).
+  - Un client sans parrain apparaît avec les deux noms à NULL.
+  - Un client dont le parrain n'a pas lui-même de parrain apparaît avec
+    `grand_sponsor_name` à NULL.
+
+  Colonnes attendues : `customer_id`, `sponsor_name`, `grand_sponsor_name`.
+  Tri : `customer_id` croissant.
+ordre_important: true
+solution: |
+  SELECT c.id AS customer_id,
+         s.first_name || ' ' || s.last_name AS sponsor_name,
+         g.first_name || ' ' || g.last_name AS grand_sponsor_name
+  FROM customers c
+  LEFT JOIN customers s ON s.id = c.referred_by
+  LEFT JOIN customers g ON g.id = s.referred_by
+  ORDER BY customer_id;
+requete_piege: |
+  SELECT c.id AS customer_id,
+         s.first_name || ' ' || s.last_name AS sponsor_name,
+         g.first_name || ' ' || g.last_name AS grand_sponsor_name
+  FROM customers c
+  LEFT JOIN customers s ON s.id = c.referred_by
+  JOIN customers g ON g.id = s.referred_by
+  ORDER BY customer_id;
+indices:
+  - "Il faut trois rôles : le client, son parrain, et le parrain du parrain. Chacun est une copie de `customers` sous un alias différent."
+  - "Chaque niveau peut manquer. Si un seul maillon de la chaîne est une jointure interne, toutes les lignes qui n'ont pas ce niveau disparaissent, même celles gardées par la jointure précédente."
+  - "Enchaîne `LEFT JOIN customers s ON s.id = c.referred_by` puis `LEFT JOIN customers g ON g.id = s.referred_by`."
+explication: |
+  Le premier `LEFT JOIN` associe à chaque client son parrain (`s`), ou des
+  NULL. Le second associe à ce parrain son propre parrain (`g`) ; il doit
+  être externe lui aussi pour garder les clients dont `s` est NULL ou
+  dont `s` n'a pas de parrain. `NULL || ' ' || NULL` donne NULL, d'où les
+  noms à NULL. Dans les données visibles, 10 lignes : Olivier Chevalier
+  (4) a pour parrain Karim Saidi et pour grand-parrain Julie Bernard ;
+  Karim Saidi (2) et Victor Blanc (8) ont Julie Bernard pour parrain, sans
+  grand-parrain ; Bruno Lemaire (6) a Amélie Roy, Léo Gauthier (10) a
+  Camille Perrin ; les clients 1, 3, 5, 7 et 9 n'ont pas de parrain.
+
+  La requête piège fait du second niveau une jointure interne. Les lignes
+  dont `s.referred_by` est NULL (pas de parrain, ou parrain sans parrain)
+  ne trouvent aucun `g` et sont éliminées, ce qui annule le `LEFT JOIN`
+  précédent. Il ne reste que le client 4 : 1 ligne au lieu de 10.

@@ -1,0 +1,55 @@
+id: multi-table-01
+titre: Qui suit quoi en 2026
+notion: 02-multi-table
+difficulte: facile
+schema: university
+enonce: |
+  La scolarité veut la liste nominative des inscriptions de l'année 2026 :
+  pour chaque inscription, l'étudiant et le cours.
+
+  Il faut partir de la table d'association `enrollments` et la relier, par
+  deux `INNER JOIN`, à `students` et à `courses`.
+
+  Colonnes attendues : `student_id`, `first_name`, `last_name`, `course_code`, `course_title`.
+  Tri : `student_id` croissant, puis `course_code` croissant.
+ordre_important: true
+solution: |
+  SELECT s.id AS student_id,
+         s.first_name,
+         s.last_name,
+         c.code AS course_code,
+         c.title AS course_title
+  FROM enrollments e
+  JOIN students s ON s.id = e.student_id
+  JOIN courses c ON c.id = e.course_id
+  WHERE e.year = 2026
+  ORDER BY student_id, course_code;
+requete_piege: |
+  SELECT s.id AS student_id,
+         s.first_name,
+         s.last_name,
+         c.code AS course_code,
+         c.title AS course_title
+  FROM enrollments e
+  JOIN students s ON s.id = e.student_id
+  JOIN courses c ON c.id = e.student_id
+  WHERE e.year = 2026
+  ORDER BY student_id, course_code;
+indices:
+  - "Une ligne de `enrollments` contient deux clés étrangères. Chacune sert à une jointure différente."
+  - "Le cours se retrouve grâce à `course_id`, l'étudiant grâce à `student_id`. N'oublie pas de filtrer l'année."
+  - "Les deux conditions sont `s.id = e.student_id` et `c.id = e.course_id`, avec `WHERE e.year = 2026`."
+explication: |
+  `enrollments` est la table d'association : chaque ligne relie un
+  étudiant (`student_id`) à un cours (`course_id`) pour une année. Une
+  jointure par clé étrangère donne une ligne par inscription de 2026
+  (11 dans les données visibles), avec le nom de l'étudiant et le cours.
+  Le couple (étudiant, cours) est unique pour une année donnée, donc le tri
+  est entièrement déterminé.
+
+  La requête piège relie `courses` avec la mauvaise colonne
+  (`c.id = e.student_id`) : elle cherche le cours dont le numéro est celui
+  de l'étudiant. Léa Martin (1) se voit attribuer deux fois le cours 1 au
+  lieu des cours 2 et 3, les inscriptions des étudiants 11 et 12
+  disparaissent (il n'existe pas de cours 11 ni 12), et tous les autres
+  cours sont faux.

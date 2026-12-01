@@ -1,0 +1,57 @@
+id: multi-table-03
+titre: Filière et nombre d'inscriptions
+notion: 02-multi-table
+difficulte: moyen
+schema: university
+enonce: |
+  Le service des bourses veut, pour chaque étudiant ayant au moins une
+  inscription (toutes années confondues ; un redoublement compte pour deux
+  inscriptions), son prénom, son nom, le nom du département de sa filière
+  (`students.department_id`) et son nombre d'inscriptions.
+
+  Colonnes attendues : `first_name`, `last_name`, `department_name`, `nb_enrollments`.
+  L'ordre des lignes n'a pas d'importance.
+ordre_important: false
+solution: |
+  SELECT s.first_name,
+         s.last_name,
+         d.name AS department_name,
+         COUNT(*) AS nb_enrollments
+  FROM students s
+  JOIN enrollments e ON e.student_id = s.id
+  JOIN departments d ON d.id = s.department_id
+  GROUP BY s.id, s.first_name, s.last_name, d.name;
+requete_piege: |
+  SELECT s.first_name,
+         s.last_name,
+         d.name AS department_name,
+         n.nb_enrollments
+  FROM (
+      SELECT s2.first_name,
+             s2.last_name,
+             COUNT(*) AS nb_enrollments
+      FROM enrollments e
+      JOIN students s2 ON s2.id = e.student_id
+      GROUP BY s2.first_name, s2.last_name
+  ) n
+  JOIN students s ON s.first_name = n.first_name
+                 AND s.last_name = n.last_name
+  JOIN departments d ON d.id = s.department_id;
+indices:
+  - "Trois tables sont nécessaires. La filière est une propriété de l'étudiant, pas du cours."
+  - "Le prénom et le nom ne sont pas une clé. Toutes les jointures et le regroupement doivent passer par l'identifiant de l'étudiant."
+  - "Joins `enrollments` sur `e.student_id = s.id`, `departments` sur `d.id = s.department_id`, et regroupe par `s.id` (plus les colonnes affichées)."
+explication: |
+  On part de l'étudiant, on le relie à ses inscriptions par son `id` et à
+  sa filière par `department_id`, puis on compte les inscriptions par
+  `s.id`. Les deux « Léa Martin » des données visibles (id 1, Informatique,
+  et id 4, Mathématiques) ont chacune 3 inscriptions : deux lignes
+  distinctes à 3.
+
+  La requête piège compte d'abord les inscriptions **par nom**, puis
+  recolle les informations de l'étudiant en joignant `students` sur le
+  prénom et le nom. Le comptage par nom fusionne les deux Léa Martin
+  (6 inscriptions), et la jointure sur le nom associe ce total aux deux
+  étudiantes : on obtient deux lignes à 6 au lieu de deux lignes à 3.
+  Une jointure sur une colonne qui n'est pas une clé multiplie les lignes
+  dès qu'il y a des homonymes.

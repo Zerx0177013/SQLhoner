@@ -1,0 +1,43 @@
+id: anti-join-02
+titre: Cours sans aucun examen
+notion: 04-anti-join
+difficulte: moyen
+schema: university
+enonce: |
+  Le service des examens veut repérer les cours qui n'ont **aucun examen**
+  enregistré, toutes années confondues.
+
+  Colonnes attendues : `course_code`, `course_title`.
+  Tri : `course_code` croissant.
+ordre_important: true
+solution: |
+  SELECT c.code AS course_code,
+         c.title AS course_title
+  FROM courses c
+  WHERE NOT EXISTS (
+      SELECT 1
+      FROM exams x
+      WHERE x.course_id = c.id
+  )
+  ORDER BY course_code;
+requete_piege: |
+  SELECT DISTINCT c.code AS course_code,
+         c.title AS course_title
+  FROM courses c
+  JOIN exams x ON x.course_id <> c.id
+  ORDER BY course_code;
+indices:
+  - "On cherche des cours pour lesquels il n'existe aucune ligne dans `exams`, pas des cours associés à un examen d'un autre cours."
+  - "Une condition `<>` dans une jointure associe chaque cours à tous les examens des autres cours : presque tous les cours en ont."
+  - "Utilise `WHERE NOT EXISTS (SELECT 1 FROM exams x WHERE x.course_id = c.id)`, ou un `LEFT JOIN exams` suivi de `WHERE x.id IS NULL`."
+explication: |
+  `NOT EXISTS` garde un cours quand la sous-requête corrélée ne trouve
+  aucun examen pour ce cours. Dans les données visibles : INF301 « Bases
+  de données », INF302 « Réseaux », INF401 « Intelligence artificielle » et
+  PHI101 « Logique ». La forme `LEFT JOIN exams x ON x.course_id = c.id
+  WHERE x.id IS NULL` donne le même résultat.
+
+  La requête piège traduit « sans examen » par une jointure sur
+  `x.course_id <> c.id`. Elle répond en fait à « existe-t-il un examen
+  d'un **autre** cours ? », ce qui est vrai pour les 10 cours : le
+  résultat contient tous les cours au lieu de 4.

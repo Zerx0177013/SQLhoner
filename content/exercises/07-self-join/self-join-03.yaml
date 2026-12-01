@@ -1,0 +1,47 @@
+id: self-join-03
+titre: Nombre de sous-catégories
+notion: 07-self-join
+difficulte: moyen
+schema: shop
+enonce: |
+  Le responsable du catalogue veut, pour **chaque catégorie**, le nombre
+  de ses **sous-catégories directes** (les catégories dont `parent_id`
+  vaut son `id` ; les petits-enfants ne comptent pas). Une catégorie qui
+  n'a aucune sous-catégorie apparaît avec 0.
+
+  Colonnes attendues : `category_id`, `category_name`, `nb_subcategories`.
+  Tri : `category_id` croissant.
+ordre_important: true
+solution: |
+  SELECT p.id AS category_id,
+         p.name AS category_name,
+         COUNT(ch.id) AS nb_subcategories
+  FROM categories p
+  LEFT JOIN categories ch ON ch.parent_id = p.id
+  GROUP BY p.id, p.name
+  ORDER BY category_id;
+requete_piege: |
+  SELECT p.id AS category_id,
+         p.name AS category_name,
+         COUNT(*) AS nb_subcategories
+  FROM categories p
+  LEFT JOIN categories ch ON ch.parent_id = p.id
+  GROUP BY p.id, p.name
+  ORDER BY category_id;
+indices:
+  - "Une catégorie joue ici deux rôles : parent et enfant. Lis `categories` deux fois, et garde tous les parents, même sans enfant."
+  - "Après la jointure externe, une catégorie sans enfant occupe quand même une ligne, complétée par des NULL. Compte une colonne qui est NULL sur cette ligne."
+  - "Écris `LEFT JOIN categories ch ON ch.parent_id = p.id`, groupe par `p.id, p.name` et compte `COUNT(ch.id)`."
+explication: |
+  L'alias `p` parcourt toutes les catégories, l'alias `ch` leurs enfants
+  directs. Le `LEFT JOIN` garde les catégories sans enfant (une ligne avec
+  `ch` à NULL), et `COUNT(ch.id)` ignore ce NULL : 0. Dans les données
+  visibles : Électronique (1) → 2 (Informatique, Audio), Informatique (2)
+  → 1 (Ordinateurs portables), Maison (4) → 2 (Cuisine, Jardin), et 0
+  pour Audio, Cuisine, Jardin, Livres et Ordinateurs portables. Les
+  Ordinateurs portables ne comptent pas pour Électronique : ce sont ses
+  petits-enfants.
+
+  La requête piège compte avec `COUNT(*)`, qui compte les lignes, y
+  compris celle complétée par des NULL. Les cinq catégories sans enfant
+  obtiennent 1 au lieu de 0.

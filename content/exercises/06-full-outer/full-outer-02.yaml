@@ -1,0 +1,43 @@
+id: full-outer-02
+titre: Enseignants et cours, sans oublier personne
+notion: 06-full-outer
+difficulte: moyen
+schema: university
+enonce: |
+  Le service de planification veut un tableau complet des responsabilités
+  de cours (`courses.teacher_id`). Il doit contenir :
+  - une ligne par cours qui a un enseignant responsable, avec les deux ;
+  - une ligne pour chaque **enseignant responsable d'aucun cours**, avec
+    `course_code` à NULL ;
+  - une ligne pour chaque **cours sans enseignant responsable**, avec
+    `teacher_id` à NULL.
+
+  Colonnes attendues : `teacher_id`, `course_code`.
+  L'ordre des lignes n'a pas d'importance.
+ordre_important: false
+solution: |
+  SELECT t.id AS teacher_id,
+         c.code AS course_code
+  FROM teachers t
+  FULL JOIN courses c ON c.teacher_id = t.id;
+requete_piege: |
+  SELECT t.id AS teacher_id,
+         c.code AS course_code
+  FROM courses c
+  LEFT JOIN teachers t ON t.id = c.teacher_id;
+indices:
+  - "Combien de types de lignes sans correspondance le tableau doit-il contenir ? De quelle table vient chacun ?"
+  - "Partir des cours garde les cours sans responsable, partir des enseignants garde les enseignants sans cours. Il faut les deux à la fois."
+  - "Écris `FROM teachers t FULL JOIN courses c ON c.teacher_id = t.id`."
+explication: |
+  Le `FULL JOIN` garde les deux sortes d'orphelins. Dans les données
+  visibles : 9 cours avec leur responsable, plus Inès Roux (7) et Thomas
+  Martin (8), responsables d'aucun cours, avec `course_code` NULL, plus le
+  cours PHI101 (Logique), sans responsable, avec `teacher_id` NULL.
+  Total : 12 lignes.
+
+  La requête piège part de `courses` avec un `LEFT JOIN` : elle garde
+  PHI101 avec `teacher_id` NULL, mais un enseignant sans cours n'est
+  référencé par aucune ligne de `courses` et n'apparaît jamais. Il manque
+  les enseignants 7 et 8 : 10 lignes au lieu de 12. Partir de `teachers`
+  avec un `LEFT JOIN` ferait l'erreur inverse (PHI101 perdu).

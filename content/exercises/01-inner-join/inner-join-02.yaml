@@ -1,0 +1,46 @@
+id: inner-join-02
+titre: Catalogue classé par catégorie
+notion: 01-inner-join
+difficulte: facile
+schema: shop
+enonce: |
+  Le responsable du catalogue veut la liste des produits **classés** dans une
+  catégorie, avec leur prix catalogue et le nom de leur catégorie directe.
+  Les produits sans catégorie n'apparaissent pas.
+
+  Utilise un `INNER JOIN` entre `products` et `categories`.
+
+  Colonnes attendues : `product_id`, `product_name`, `price`, `category_name`.
+  Tri : `product_id` croissant.
+ordre_important: true
+solution: |
+  SELECT p.id AS product_id,
+         p.name AS product_name,
+         p.price,
+         c.name AS category_name
+  FROM products p
+  JOIN categories c ON c.id = p.category_id
+  ORDER BY product_id;
+requete_piege: |
+  SELECT p.id AS product_id,
+         p.name AS product_name,
+         p.price,
+         c.name AS category_name
+  FROM products p, categories c
+  ORDER BY product_id;
+indices:
+  - "Deux tables listées dans le FROM sans condition qui les relie donnent toutes les combinaisons possibles."
+  - "Le lien entre un produit et sa catégorie passe par la colonne `category_id` de `products`."
+  - "Écris `FROM products p JOIN categories c ON c.id = p.category_id`."
+explication: |
+  La condition `c.id = p.category_id` associe chaque produit à sa seule
+  catégorie. Les produits dont `category_id` est NULL (« Câble USB-C » et
+  « Carte cadeau 50 € » dans les données visibles) n'ont aucune
+  correspondance : l'`INNER JOIN` les écarte, comme demandé. Il reste
+  10 produits.
+
+  La requête piège liste les deux tables séparées par une virgule sans
+  aucune condition de jointure : PostgreSQL calcule le produit cartésien,
+  chaque produit associé à chacune des 8 catégories, soit 12 × 8 = 96
+  lignes. La « Souris sans fil » apparaît aussi bien en Audio qu'en Livres,
+  et les produits sans catégorie réapparaissent.

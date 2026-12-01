@@ -1,0 +1,44 @@
+id: anti-join-04
+titre: Catégories sans produit direct
+notion: 04-anti-join
+difficulte: moyen
+schema: shop
+enonce: |
+  Le responsable du catalogue veut les catégories auxquelles **aucun
+  produit n'est directement rattaché** (aucun produit n'a leur `id` dans
+  `products.category_id`). Une catégorie dont seules les sous-catégories
+  contiennent des produits fait partie de la liste.
+
+  Colonnes attendues : `category_id`, `category_name`.
+  Tri : `category_id` croissant.
+ordre_important: true
+solution: |
+  SELECT cat.id AS category_id,
+         cat.name AS category_name
+  FROM categories cat
+  LEFT JOIN products p ON p.category_id = cat.id
+  WHERE p.id IS NULL
+  ORDER BY category_id;
+requete_piege: |
+  SELECT cat.id AS category_id,
+         cat.name AS category_name
+  FROM categories cat
+  WHERE cat.id NOT IN (SELECT p.category_id FROM products p)
+  ORDER BY category_id;
+indices:
+  - "Tous les produits n'ont pas de catégorie. Regarde ce que la liste des `category_id` contient pour eux."
+  - "Une liste qui contient NULL rend toute comparaison `NOT IN` inconnue. Garde toutes les catégories avec une jointure externe, puis repère celles qui n'ont trouvé aucun produit."
+  - "Écris `LEFT JOIN products p ON p.category_id = cat.id` puis `WHERE p.id IS NULL` (ou bien un `NOT EXISTS` corrélé)."
+explication: |
+  Le `LEFT JOIN` garde toutes les catégories ; une catégorie sans produit
+  direct est complétée par des NULL, et `p.id IS NULL` ne garde que
+  celles-là. Dans les données visibles : Électronique (1), qui n'a des
+  produits que dans ses sous-catégories, et Jardin (6). La forme
+  `WHERE NOT EXISTS (SELECT 1 FROM products p WHERE p.category_id = cat.id)`
+  donne le même résultat.
+
+  La requête piège utilise `NOT IN`. Deux produits n'ont pas de catégorie
+  (« Câble USB-C » et « Carte cadeau 50 € ») : la sous-requête renvoie donc
+  NULL parmi ses valeurs. Pour la catégorie 6, `6 NOT IN (8, 2, …, NULL)`
+  contient le test `6 <> NULL`, qui est inconnu : la condition n'est
+  jamais vraie et la requête renvoie 0 ligne au lieu de 2.

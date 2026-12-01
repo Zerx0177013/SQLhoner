@@ -1,0 +1,57 @@
+id: on-vs-where-04
+titre: Quantités réellement vendues par produit
+notion: 10-on-vs-where
+difficulte: difficile
+schema: shop
+enonce: |
+  Le service achats veut, pour **chaque produit du catalogue**, la quantité
+  totale vendue, en ne comptant que les commandes **non annulées** (statut
+  différent de `cancelled`). Un produit jamais vendu, ou vendu uniquement
+  dans des commandes annulées, apparaît avec 0.
+
+  Colonnes attendues : `product_id`, `product_name`, `qty_sold`.
+  Tri : `qty_sold` décroissant, puis `product_id` croissant.
+ordre_important: true
+solution: |
+  SELECT p.id AS product_id,
+         p.name AS product_name,
+         COALESCE(SUM(oi.quantity), 0) AS qty_sold
+  FROM products p
+  LEFT JOIN (order_items oi
+             JOIN orders o
+               ON o.id = oi.order_id
+              AND o.status <> 'cancelled')
+         ON oi.product_id = p.id
+  GROUP BY p.id, p.name
+  ORDER BY qty_sold DESC, product_id;
+requete_piege: |
+  SELECT p.id AS product_id,
+         p.name AS product_name,
+         COALESCE(SUM(oi.quantity), 0) AS qty_sold
+  FROM products p
+  LEFT JOIN order_items oi ON oi.product_id = p.id
+  LEFT JOIN orders o
+         ON o.id = oi.order_id
+        AND o.status <> 'cancelled'
+  GROUP BY p.id, p.name
+  ORDER BY qty_sold DESC, product_id;
+indices:
+  - Le statut est dans `orders`, mais la quantité est dans `order_items` ; les produits sans vente doivent rester.
+  - Mettre le filtre de statut dans le `WHERE` perd des produits ; le mettre dans le `ON` de `orders` seulement ne retire pas la ligne de commande annulée.
+  - Une ligne de commande ne doit compter que si sa commande est non annulée. Rattache au produit le résultat de la jointure `order_items` + `orders` déjà filtrée (jointure parenthésée ou sous-requête), ou ne somme que les lignes dont la commande a été trouvée.
+explication: |
+  La solution joint d'abord `order_items` et `orders` en ne gardant que les
+  commandes non annulées, puis rattache ce bloc aux produits par un LEFT
+  JOIN : tous les produits restent, et seules les lignes de commandes
+  valides sont sommées. `COALESCE` transforme la somme vide (NULL) en 0.
+
+  Dans `requete_piege`, le filtre de statut est bien dans un `ON`, mais
+  celui de `orders`. La ligne de commande annulée vient de `order_items`,
+  déjà jointe : elle reste, avec simplement des NULL côté `orders`, et sa
+  quantité est sommée. Le Robot pâtissier compte 2 au lieu de 1 (commande 4
+  annulée) ; dans les données cachées, les Dés en bois comptent 2 au lieu
+  de 0 et la Console portable 5 au lieu de 4.
+
+  L'autre erreur fréquente, `WHERE o.status <> 'cancelled'`, élimine les
+  produits jamais vendus (NULL <> 'cancelled' n'est pas vrai) et ceux
+  vendus seulement dans une commande annulée.

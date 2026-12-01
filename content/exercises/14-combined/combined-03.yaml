@@ -1,0 +1,60 @@
+id: combined-03
+titre: Clients au-dessus de la moyenne encaissée
+notion: 14-combined
+difficulte: moyen
+schema: shop
+enonce: |
+  La direction commerciale veut les clients dont le **total payé**
+  (somme de tous leurs `payments.amount`, toutes commandes confondues)
+  est **strictement supérieur** au total payé moyen **par client**. Cette
+  moyenne est calculée sur les seuls clients qui ont au moins un paiement.
+
+  Colonnes attendues : `customer_id`, `last_name`, `total_paid`.
+  Tri : `total_paid` décroissant, puis `customer_id` croissant.
+ordre_important: true
+solution: |
+  WITH paid AS (
+    SELECT o.customer_id,
+           SUM(p.amount) AS total_paid
+    FROM payments p
+    JOIN orders o ON o.id = p.order_id
+    GROUP BY o.customer_id
+  )
+  SELECT c.id AS customer_id,
+         c.last_name,
+         pd.total_paid
+  FROM paid pd
+  JOIN customers c ON c.id = pd.customer_id
+  WHERE pd.total_paid > (SELECT AVG(total_paid) FROM paid)
+  ORDER BY pd.total_paid DESC, c.id;
+requete_piege: |
+  WITH paid AS (
+    SELECT o.customer_id,
+           SUM(p.amount) AS total_paid
+    FROM payments p
+    JOIN orders o ON o.id = p.order_id
+    GROUP BY o.customer_id
+  )
+  SELECT c.id AS customer_id,
+         c.last_name,
+         pd.total_paid
+  FROM paid pd
+  JOIN customers c ON c.id = pd.customer_id
+  WHERE pd.total_paid > (SELECT AVG(amount) FROM payments)
+  ORDER BY pd.total_paid DESC, c.id;
+indices:
+  - "Il faut d'abord un total par client, puis la moyenne de ces totaux : deux niveaux d'agrégation."
+  - "Un paiement est rattaché au client par sa commande."
+  - "Nomme la table des totaux par client dans une CTE et calcule la moyenne **sur cette CTE**, pas sur `payments`."
+explication: |
+  La CTE `paid` donne un total par client ayant payé ; la sous-requête
+  `AVG(total_paid)` sur cette même CTE est donc la moyenne par client
+  (790.50 dans les données visibles), et seuls les clients 9 et 1 la
+  dépassent.
+
+  La requête piège compare au **paiement moyen** (`AVG(amount)` sur
+  `payments`, 304.04 en visible) : un client paie en général plusieurs
+  fois, donc ce seuil est bien plus bas et le client 5 (662.40) est
+  ajouté à tort. Autre erreur proche : diviser par le nombre total de
+  clients, y compris ceux qui n'ont rien payé, ce qui abaisse aussi le
+  seuil.

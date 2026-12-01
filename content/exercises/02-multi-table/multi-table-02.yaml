@@ -1,0 +1,52 @@
+id: multi-table-02
+titre: Articles achetés par client
+notion: 02-multi-table
+difficulte: moyen
+schema: shop
+enonce: |
+  Le service fidélité veut savoir combien d'articles chaque client a
+  achetés : la somme des quantités de toutes les lignes de ses commandes.
+  Les commandes **annulées** (status `'cancelled'`) sont **exclues** ; les
+  commandes en attente, expédiées ou livrées comptent. Seuls les clients
+  ayant au moins un article ainsi compté apparaissent.
+
+  Colonnes attendues : `customer_id`, `first_name`, `last_name`, `nb_items`.
+  Tri : `nb_items` décroissant, puis `customer_id` croissant.
+ordre_important: true
+solution: |
+  SELECT c.id AS customer_id,
+         c.first_name,
+         c.last_name,
+         SUM(oi.quantity) AS nb_items
+  FROM customers c
+  JOIN orders o ON o.customer_id = c.id
+  JOIN order_items oi ON oi.order_id = o.id
+  WHERE o.status <> 'cancelled'
+  GROUP BY c.id, c.first_name, c.last_name
+  ORDER BY nb_items DESC, customer_id;
+requete_piege: |
+  SELECT c.id AS customer_id,
+         c.first_name,
+         c.last_name,
+         SUM(oi.quantity) AS nb_items
+  FROM customers c
+  JOIN orders o ON o.customer_id = c.id
+  JOIN order_items oi ON oi.order_id = o.id
+  GROUP BY c.id, c.first_name, c.last_name
+  ORDER BY nb_items DESC, customer_id;
+indices:
+  - "Les quantités sont dans `order_items`, mais le client est rattaché à la commande, pas à la ligne de commande."
+  - "Il faut traverser trois tables. Le statut de la commande est dans `orders`. Relis l'énoncé à propos des commandes annulées."
+  - "Chaîne `customers` → `orders` → `order_items`, filtre `o.status <> 'cancelled'`, puis regroupe par client et additionne `oi.quantity`."
+explication: |
+  `order_items` ne connaît que la commande ; la commande connaît le
+  client. On enchaîne donc `customers` → `orders` → `order_items`, on
+  écarte les commandes annulées, puis on additionne les quantités par
+  client (regroupé par `c.id`, car deux clients peuvent porter le même
+  nom). Dans les données visibles, Julie Bernard (1) arrive en tête avec
+  7 articles.
+
+  La requête piège oublie le filtre sur le statut. La seule commande de
+  Julie Bernard (3, à Lille) est la commande 4, annulée : elle apparaît à
+  tort avec 1 article. Les autres totaux ne changent pas, car aucune autre
+  commande n'est annulée dans les données visibles.

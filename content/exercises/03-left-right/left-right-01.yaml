@@ -1,0 +1,42 @@
+id: left-right-01
+titre: Tous les cours et leur responsable
+notion: 03-left-right
+difficulte: facile
+schema: university
+enonce: |
+  Le secrétariat veut la liste de **tous** les cours avec le nom de famille
+  de l'enseignant responsable (`courses.teacher_id`). Un cours dont le poste
+  de responsable n'est pas pourvu doit apparaître avec `NULL` comme nom.
+
+  Utilise un `LEFT JOIN` de `courses` vers `teachers`.
+
+  Colonnes attendues : `course_code`, `course_title`, `teacher_last_name`.
+  Tri : `course_code` croissant.
+ordre_important: true
+solution: |
+  SELECT c.code AS course_code,
+         c.title AS course_title,
+         t.last_name AS teacher_last_name
+  FROM courses c
+  LEFT JOIN teachers t ON t.id = c.teacher_id
+  ORDER BY course_code;
+requete_piege: |
+  SELECT c.code AS course_code,
+         c.title AS course_title,
+         t.last_name AS teacher_last_name
+  FROM courses c
+  JOIN teachers t ON t.id = c.teacher_id
+  ORDER BY course_code;
+indices:
+  - "Un cours a au plus un responsable. Le nombre de lignes attendu est donc exactement le nombre de cours."
+  - "Avec une jointure interne, un cours dont `teacher_id` est NULL ne trouve aucun enseignant et disparaît."
+  - "Écris `FROM courses c LEFT JOIN teachers t ON t.id = c.teacher_id`."
+explication: |
+  Le `LEFT JOIN` garde toutes les lignes de `courses`, la table de gauche.
+  Pour un cours sans responsable, aucune ligne de `teachers` ne correspond :
+  les colonnes de `teachers` sont complétées par `NULL`. Les 10 cours
+  apparaissent.
+
+  La requête piège utilise une jointure interne. Le cours PHI101 « Logique »
+  a `teacher_id` NULL ; la condition `t.id = NULL` n'est jamais vraie, donc
+  ce cours est perdu : 9 lignes au lieu de 10.

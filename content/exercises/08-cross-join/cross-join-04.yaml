@@ -1,0 +1,70 @@
+id: cross-join-04
+titre: Ventes mensuelles des petits prix, cases vides comprises
+notion: 08-cross-join
+difficulte: difficile
+schema: shop
+enonce: |
+  Le contrôleur de gestion veut un tableau de bord du **premier trimestre
+  2026** pour les produits dont le prix catalogue (`products.price`) est
+  **strictement inférieur à 30 €**.
+
+  Pour chacun de ces produits et **chacun des mois 1, 2 et 3** de 2026
+  (`orders.order_date`), donne le **nombre de commandes distinctes** qui
+  contiennent ce produit. Les commandes `cancelled` sont **exclues** ; tous les autres
+  statuts sont inclus. Un produit sans commande un mois donné apparaît
+  quand même pour ce mois, avec 0 : chaque produit a exactement 3 lignes.
+
+  Colonnes attendues : `product_name`, `month`, `nb_orders`.
+  Tri : `product_name` croissant, puis `month` croissant.
+ordre_important: true
+solution: |
+  SELECT p.name AS product_name,
+         m.month,
+         COUNT(DISTINCT s.order_id) AS nb_orders
+  FROM products p
+  CROSS JOIN generate_series(1, 3) AS m(month)
+  LEFT JOIN (
+      SELECT oi.product_id,
+             oi.order_id,
+             o.order_date
+      FROM order_items oi
+      JOIN orders o ON o.id = oi.order_id
+      WHERE o.status <> 'cancelled'
+  ) s
+         ON s.product_id = p.id
+        AND EXTRACT(YEAR FROM s.order_date) = 2026
+        AND EXTRACT(MONTH FROM s.order_date) = m.month
+  WHERE p.price < 30
+  GROUP BY p.id, p.name, m.month
+  ORDER BY product_name, m.month;
+requete_piege: |
+  SELECT p.name AS product_name,
+         EXTRACT(MONTH FROM o.order_date)::int AS month,
+         COUNT(*) AS nb_orders
+  FROM products p
+  JOIN order_items oi ON oi.product_id = p.id
+  JOIN orders o ON o.id = oi.order_id
+  WHERE p.price < 30
+    AND o.status <> 'cancelled'
+    AND o.order_date BETWEEN '2026-01-01' AND '2026-03-31'
+  GROUP BY p.name, EXTRACT(MONTH FROM o.order_date)
+  ORDER BY product_name, month;
+indices:
+  - "Les cases à 0 ne correspondent à aucune commande : aucune jointure sur les ventes ne peut les faire apparaître. Il faut d'abord fabriquer la grille complète produits × mois. `generate_series(1, 3)` produit les mois."
+  - "Une fois la grille construite, rattache-lui les ventes sans perdre les cases vides, et mets toutes les conditions sur les ventes (statut, année, mois) là où elles ne suppriment pas de case."
+  - "Écris `FROM products p CROSS JOIN generate_series(1, 3) AS m(month)`, puis un `LEFT JOIN` vers les lignes de commandes non annulées avec, dans le `ON`, le produit, l'année 2026 et `EXTRACT(MONTH FROM …) = m.month` ; compte une colonne de la table jointe."
+explication: |
+  Le `CROSS JOIN` avec `generate_series(1, 3)` fabrique la grille : chaque
+  produit à moins de 30 € × chaque mois. Le `LEFT JOIN` rattache à chaque
+  case les commandes non annulées du même produit et du même mois ; les
+  cases sans vente gardent une ligne complétée par des NULL, et
+  `COUNT(DISTINCT s.order_id)` y vaut 0. Les conditions sur les ventes sont dans
+  le `ON` ou dans la sous-requête : dans le `WHERE`, elles supprimeraient
+  les cases vides. Dans les données visibles (Câble USB-C, Roman policier,
+  Souris sans fil), 9 lignes : Câble USB-C 0 / 1 / 1, Roman policier
+  1 / 0 / 0, Souris sans fil 1 / 0 / 1.
+
+  La requête piège part des ventes, sans grille : elle ne produit que les
+  cases où il y a eu au moins une commande. Il manque les 4 cases à 0
+  (Câble USB-C en janvier, Roman policier en février et mars, Souris sans
+  fil en février) : 5 lignes au lieu de 9.

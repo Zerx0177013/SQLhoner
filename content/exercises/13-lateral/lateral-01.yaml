@@ -1,0 +1,55 @@
+id: lateral-01
+titre: Dernière commande de chaque client
+notion: 13-lateral
+difficulte: facile
+schema: shop
+enonce: |
+  Le service client veut afficher, pour chaque client ayant passé **au moins
+  une commande**, sa commande la **plus récente** (plus grande `order_date`),
+  quel que soit son statut. En cas d'égalité de date, garde la commande de
+  plus grand `id`.
+
+  Utilise une sous-requête `LATERAL` qui renvoie une seule commande par client.
+
+  Colonnes attendues : `customer_id`, `last_name`, `order_id`, `order_date`.
+  Tri : `customer_id` croissant.
+ordre_important: true
+solution: |
+  SELECT c.id AS customer_id,
+         c.last_name,
+         o.id AS order_id,
+         o.order_date
+  FROM customers c
+  CROSS JOIN LATERAL (
+    SELECT id, order_date
+    FROM orders
+    WHERE customer_id = c.id
+    ORDER BY order_date DESC, id DESC
+    LIMIT 1
+  ) o
+  ORDER BY c.id;
+requete_piege: |
+  SELECT c.id AS customer_id,
+         c.last_name,
+         MAX(o.id) AS order_id,
+         MAX(o.order_date) AS order_date
+  FROM customers c
+  JOIN orders o ON o.customer_id = c.id
+  GROUP BY c.id, c.last_name
+  ORDER BY c.id;
+indices:
+  - "Pour chaque client, il faut trier ses commandes et n'en garder que la première."
+  - "Une sous-requête `LATERAL` peut utiliser `c.id` dans son `WHERE`, puis `ORDER BY … LIMIT 1`."
+  - "Trie par `order_date DESC, id DESC` dans la sous-requête ; `CROSS JOIN LATERAL` écarte d'office les clients sans commande."
+explication: |
+  La sous-requête est réévaluée pour chaque client : elle ne voit que ses
+  commandes, les trie de la plus récente à la plus ancienne et garde la
+  première. Les clients sans commande n'ont aucune ligne dans la sous-requête
+  et disparaissent avec `CROSS JOIN LATERAL`, comme demandé.
+
+  La requête piège prend `MAX(o.id)` et `MAX(o.order_date)` séparément : les
+  deux maxima ne viennent pas forcément de la même commande. Le client 5 a
+  sa commande 12 datée du 20 décembre 2025, plus ancienne que la commande 6
+  (20 mai 2026) : la requête piège affiche la commande 12 avec la date de la
+  commande 6, une ligne qui n'existe pas. Un plus grand `id` ne veut pas dire
+  une commande plus récente.

@@ -1,0 +1,56 @@
+id: non-equi-05
+titre: Recette par tranche horaire
+notion: 09-non-equi
+difficulte: difficile
+schema: cinema
+enonce: |
+  La direction du cinéma veut connaître, pour **chaque tranche horaire de
+  tarif**, le nombre de séances qui y commencent et la recette des billets
+  vendus pour ces séances. Une séance appartient à la tranche qui contient
+  l'heure de son début (`starts_at`) : la tranche commence à `start_time`
+  (inclus) et se termine à `end_time` (exclu). La tranche « Nuit » n'a pas
+  d'heure de fin (`end_time` vide) : elle court jusqu'à la fermeture.
+  Chaque séance appartient à une seule tranche. Une tranche sans séance
+  apparaît avec 0 et 0.
+
+  Colonnes attendues : `slot_name`, `nb_screenings`, `revenue`.
+  Tri : `start_time` de la tranche croissant.
+ordre_important: true
+solution: |
+  SELECT ts.name AS slot_name,
+         COUNT(DISTINCT s.id) AS nb_screenings,
+         COALESCE(SUM(t.price), 0) AS revenue
+  FROM time_slots ts
+  LEFT JOIN screenings s
+         ON s.starts_at::time >= ts.start_time
+        AND (ts.end_time IS NULL OR s.starts_at::time < ts.end_time)
+  LEFT JOIN tickets t ON t.screening_id = s.id
+  GROUP BY ts.id, ts.name, ts.start_time
+  ORDER BY ts.start_time;
+requete_piege: |
+  SELECT ts.name AS slot_name,
+         COUNT(DISTINCT s.id) AS nb_screenings,
+         COALESCE(SUM(t.price), 0) AS revenue
+  FROM time_slots ts
+  LEFT JOIN screenings s
+         ON s.starts_at::time BETWEEN ts.start_time AND ts.end_time
+  LEFT JOIN tickets t ON t.screening_id = s.id
+  GROUP BY ts.id, ts.name, ts.start_time
+  ORDER BY ts.start_time;
+indices:
+  - "Il n'y a pas de colonne commune entre une séance et une tranche : la correspondance se fait par une comparaison d'heures."
+  - "Une séance qui commence pile à l'heure de fin d'une tranche appartient à la tranche suivante, et une comparaison avec un `end_time` vide n'est jamais vraie."
+  - "Compare `starts_at::time` avec `>=` sur le début et `<` sur la fin, et traite à part le cas `end_time IS NULL`."
+explication: |
+  La tranche est un intervalle semi-ouvert `[start_time, end_time[` : la
+  condition `>= start_time AND < end_time` affecte chaque séance à une seule
+  tranche, et `end_time IS NULL OR …` garde les séances de la tranche
+  « Nuit ». Les deux `LEFT JOIN` conservent une tranche sans séance, et
+  `COUNT(DISTINCT s.id)` compte les séances une fois malgré leurs billets.
+
+  `requete_piege` utilise `BETWEEN`, qui inclut les deux bornes. Sur les
+  données visibles, les séances 3, 5 et 12 (début à 12:00 ou 18:00) sont
+  comptées dans deux tranches, avec leurs billets : la recette totale dépasse
+  219.00. De plus `BETWEEN 22:00 AND NULL` n'est jamais vrai : la Nuit tombe
+  à 0 séance, la séance 13 (22:15) disparaît et la séance 7 (22:00 pile)
+  part à tort en Soirée.

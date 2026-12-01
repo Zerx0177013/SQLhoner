@@ -1,0 +1,46 @@
+id: self-join-02
+titre: Organigramme des enseignants
+notion: 07-self-join
+difficulte: moyen
+schema: university
+enonce: |
+  Les ressources humaines veulent l'organigramme complet : **tous les
+  enseignants**, chacun avec le nom de famille de son responsable direct
+  (`teachers.supervisor_id`). Un enseignant qui n'a pas de responsable
+  (sommet de la hiérarchie) apparaît avec `supervisor_last_name` à NULL.
+
+  Colonnes attendues : `teacher_id`, `first_name`, `last_name`, `supervisor_last_name`.
+  Tri : `teacher_id` croissant.
+ordre_important: true
+solution: |
+  SELECT t.id AS teacher_id,
+         t.first_name,
+         t.last_name,
+         s.last_name AS supervisor_last_name
+  FROM teachers t
+  LEFT JOIN teachers s ON s.id = t.supervisor_id
+  ORDER BY teacher_id;
+requete_piege: |
+  SELECT t.id AS teacher_id,
+         t.first_name,
+         t.last_name,
+         s.last_name AS supervisor_last_name
+  FROM teachers t
+  JOIN teachers s ON s.id = t.supervisor_id
+  ORDER BY teacher_id;
+indices:
+  - "Le responsable est lui aussi un enseignant : il faut lire la table `teachers` deux fois, sous deux alias."
+  - "Un enseignant sans responsable n'a aucune ligne correspondante de l'autre côté. Une jointure interne le ferait disparaître."
+  - "Écris `FROM teachers t LEFT JOIN teachers s ON s.id = t.supervisor_id`."
+explication: |
+  L'alias `t` parcourt les enseignants, l'alias `s` leurs responsables. Le
+  `LEFT JOIN` garde les enseignants dont `supervisor_id` est NULL, avec
+  `s.last_name` à NULL. Dans les données visibles, 8 lignes : Lefèvre (2)
+  et Roux (7) ont Dubois pour responsable, Moreau (4) a Bernard, Haddad (5)
+  a Lefèvre ; Dubois (1), Bernard (3), Garnier (6) et Martin (8) sont au
+  sommet de leur hiérarchie, avec NULL.
+
+  La requête piège utilise une jointure interne : `s.id = NULL` n'est
+  jamais vrai, donc les quatre enseignants sans responsable disparaissent.
+  Résultat : 4 lignes au lieu de 8, et l'organigramme perd justement ses
+  sommets.

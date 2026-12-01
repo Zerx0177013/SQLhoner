@@ -1,0 +1,49 @@
+id: anti-join-03
+titre: Enseignants sans étudiant référent
+notion: 04-anti-join
+difficulte: moyen
+schema: university
+enonce: |
+  La direction des études veut répartir de nouveaux étudiants. Elle demande
+  la liste des enseignants qui ne sont actuellement le **référent d'aucun
+  étudiant** (aucun étudiant n'a leur `id` dans `students.advisor_id`).
+
+  Colonnes attendues : `teacher_id`, `first_name`, `last_name`.
+  Tri : `teacher_id` croissant.
+ordre_important: true
+solution: |
+  SELECT t.id AS teacher_id,
+         t.first_name,
+         t.last_name
+  FROM teachers t
+  WHERE NOT EXISTS (
+      SELECT 1
+      FROM students s
+      WHERE s.advisor_id = t.id
+  )
+  ORDER BY teacher_id;
+requete_piege: |
+  SELECT t.id AS teacher_id,
+         t.first_name,
+         t.last_name
+  FROM teachers t
+  WHERE t.id NOT IN (SELECT s.advisor_id FROM students s)
+  ORDER BY teacher_id;
+indices:
+  - "Certains étudiants n'ont pas de référent. Que contient alors la colonne `advisor_id` ?"
+  - "Avec `NOT IN`, une seule valeur NULL dans la liste suffit pour que la condition ne soit jamais vraie. Préfère une forme qui ne compare pas à NULL."
+  - "Écris `WHERE NOT EXISTS (SELECT 1 FROM students s WHERE s.advisor_id = t.id)`, ou un `LEFT JOIN students s ON s.advisor_id = t.id` suivi de `WHERE s.id IS NULL`."
+explication: |
+  `NOT EXISTS` garde un enseignant quand aucun étudiant ne le désigne
+  comme référent. Les étudiants sans référent (`advisor_id` NULL) ne
+  correspondent à aucun enseignant et ne gênent pas. Dans les données
+  visibles : Claire Dubois (1), Inès Roux (7) et Thomas Martin (8). La
+  forme `LEFT JOIN students s ON s.advisor_id = t.id WHERE s.id IS NULL`
+  donne le même résultat.
+
+  La requête piège utilise `NOT IN`. La sous-requête renvoie les
+  `advisor_id` de tous les étudiants, y compris quatre NULL (étudiants 5,
+  7, 9 et 12). Pour l'enseignant 1, `1 NOT IN (2, 2, 4, 3, NULL, …)`
+  équivaut à `1 <> 2 AND 1 <> 4 AND … AND 1 <> NULL` ; `1 <> NULL` est
+  inconnu, donc la condition entière n'est jamais vraie. Résultat :
+  0 ligne au lieu de 3, sans aucun message d'erreur.

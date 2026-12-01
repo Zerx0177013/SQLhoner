@@ -1,0 +1,63 @@
+id: non-equi-04
+titre: Meilleure promotion par ligne de commande
+notion: 09-non-equi
+difficulte: difficile
+schema: shop
+enonce: |
+  Le contrôle de gestion vérifie les remises. Une ligne de commande
+  (`order_items`) est **couverte** par une promotion (`promotions`) si la
+  promotion porte sur le même produit et si la date de la commande
+  (`orders.order_date`) est comprise entre `start_date` et `end_date`,
+  **les deux dates incluses**. Plusieurs promotions d'un même produit
+  peuvent se chevaucher.
+
+  Donne chaque ligne de commande couverte par au moins une promotion, **une
+  seule fois**, avec la **plus forte remise** (`discount_pct`) parmi les
+  promotions qui la couvrent. Les commandes `cancelled` sont **exclues** ;
+  tous les autres statuts sont inclus.
+
+  Colonnes attendues : `order_id`, `product_id`, `best_discount_pct`.
+  Tri : `order_id` croissant, puis `product_id` croissant.
+ordre_important: true
+solution: |
+  SELECT oi.order_id,
+         oi.product_id,
+         MAX(pr.discount_pct) AS best_discount_pct
+  FROM orders o
+  JOIN order_items oi ON oi.order_id = o.id
+  JOIN promotions pr
+    ON pr.product_id = oi.product_id
+   AND o.order_date BETWEEN pr.start_date AND pr.end_date
+  WHERE o.status <> 'cancelled'
+  GROUP BY oi.order_id, oi.product_id
+  ORDER BY oi.order_id, oi.product_id;
+requete_piege: |
+  SELECT oi.order_id,
+         oi.product_id,
+         pr.discount_pct AS best_discount_pct
+  FROM orders o
+  JOIN order_items oi ON oi.order_id = o.id
+  JOIN promotions pr
+    ON pr.product_id = oi.product_id
+   AND o.order_date BETWEEN pr.start_date AND pr.end_date
+  WHERE o.status <> 'cancelled'
+  ORDER BY oi.order_id, oi.product_id;
+indices:
+  - "La promotion se rattache à la ligne par le produit (égalité) et par la date (intervalle). Les deux conditions vont dans la jointure."
+  - "Si deux promotions du même produit sont actives le même jour, la jointure produit deux lignes pour la même ligne de commande. Il faut les ramener à une seule."
+  - "Groupe par `oi.order_id, oi.product_id` et garde `MAX(pr.discount_pct)`."
+explication: |
+  La jointure associe chaque ligne de commande à toutes les promotions de
+  son produit actives à la date de la commande (`BETWEEN` inclut
+  `start_date` et `end_date`). Le `GROUP BY` sur la ligne de commande
+  ramène les promotions qui se chevauchent à une seule ligne, et `MAX`
+  garde la plus forte remise. Dans les données visibles, 5 lignes :
+  (1, 2) → 20 (Soldes d'hiver), (2, 4) → 10, (5, 7) → 10, (10, 5) → 25
+  (commande en attente, incluse), (11, 2) → 30.
+
+  La requête piège ne regroupe pas. La commande 2 du 3 février contient
+  le casque audio (produit 4), couvert à la fois par « Fidélité casque »
+  (10 %, du 20 janvier au 10 février) et par « Flash casque » (5 %, du 1er
+  au 5 février) : la ligne (2, 4) sort deux fois, avec 10 et avec 5.
+  Résultat : 6 lignes au lieu de 5, dont une ligne de commande en double
+  avec une remise qui n'est pas la meilleure.

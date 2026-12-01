@@ -1,0 +1,49 @@
+id: using-natural-01
+titre: Calendrier des examens 2026
+notion: 12-using-natural
+difficulte: facile
+schema: university
+enonce: |
+  La scolarité publie le calendrier des examens de l'année 2026. Pour chaque
+  examen de 2026, elle veut son nom, sa date et le titre du cours concerné.
+  Joins `exams` à `courses` par une jointure interne sur la clé étrangère
+  `exams.course_id`.
+
+  Colonnes attendues : `exam_id`, `exam_name`, `exam_date`, `course_title`.
+  Tri : `exam_date` croissant, puis `exam_id` croissant.
+ordre_important: true
+solution: |
+  SELECT x.id AS exam_id,
+         x.name AS exam_name,
+         x.exam_date,
+         c.title AS course_title
+  FROM exams x
+  JOIN courses c ON c.id = x.course_id
+  WHERE x.year = 2026
+  ORDER BY x.exam_date, x.id;
+requete_piege: |
+  SELECT id AS exam_id,
+         name AS exam_name,
+         exam_date,
+         title AS course_title
+  FROM exams
+  NATURAL JOIN courses
+  WHERE year = 2026
+  ORDER BY exam_date, id;
+indices:
+  - Quelle colonne de `exams` désigne le cours ? Et quelle colonne de `courses` lui correspond ?
+  - Les deux tables ont une colonne `id`, mais elles n'identifient pas la même chose.
+  - Écris la condition explicitement avec `ON`, en reliant `exams.course_id` à `courses.id`.
+explication: |
+  La clé étrangère `exams.course_id` pointe vers `courses.id` : les deux
+  colonnes n'ont pas le même nom, donc ni `USING` ni `NATURAL JOIN` ne
+  peuvent exprimer cette jointure. Il faut un `ON` explicite.
+
+  `NATURAL JOIN` joint sur **toutes** les colonnes de même nom. Entre
+  `exams` et `courses`, la seule est `id` : la requête piège relie l'examen
+  n° 7 au cours n° 7, sans rapport avec le cours réellement examiné. Sur les
+  données visibles, elle renvoie des lignes plausibles mais fausses (le
+  Partiel n° 7 du cours INF101 devient un examen de « Mécanique ») et perd
+  les examens dont l'identifiant dépasse le plus grand identifiant de cours.
+  Sur les données cachées, les plages d'identifiants ne se recouvrent pas :
+  0 ligne.

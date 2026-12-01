@@ -1,0 +1,45 @@
+id: left-right-02
+titre: Nombre de commandes par client
+notion: 03-left-right
+difficulte: moyen
+schema: shop
+enonce: |
+  Le service client veut, pour **chaque** client, son nombre de commandes.
+  Toutes les commandes comptent, **y compris** les commandes annulées et en
+  attente. Les clients qui n'ont jamais commandé apparaissent avec 0.
+
+  Colonnes attendues : `customer_id`, `first_name`, `last_name`, `nb_orders`.
+  Tri : `nb_orders` décroissant, puis `customer_id` croissant.
+ordre_important: true
+solution: |
+  SELECT c.id AS customer_id,
+         c.first_name,
+         c.last_name,
+         COUNT(o.id) AS nb_orders
+  FROM customers c
+  LEFT JOIN orders o ON o.customer_id = c.id
+  GROUP BY c.id, c.first_name, c.last_name
+  ORDER BY nb_orders DESC, customer_id;
+requete_piege: |
+  SELECT c.id AS customer_id,
+         c.first_name,
+         c.last_name,
+         COUNT(*) AS nb_orders
+  FROM customers c
+  LEFT JOIN orders o ON o.customer_id = c.id
+  GROUP BY c.id, c.first_name, c.last_name
+  ORDER BY nb_orders DESC, customer_id;
+indices:
+  - "Tous les clients doivent apparaître, même ceux sans aucune commande."
+  - "Un client sans commande produit quand même une ligne après la jointure, avec des NULL du côté des commandes. Que compte `COUNT(*)` sur cette ligne ?"
+  - "Garde tous les clients, et compte une colonne de `orders` qui n'est jamais NULL quand la commande existe, comme `COUNT(o.id)`."
+explication: |
+  Le `LEFT JOIN` garde tous les clients ; un client sans commande donne une
+  seule ligne dont les colonnes de `orders` valent NULL. `COUNT(o.id)`
+  ignore les NULL : ce client obtient 0. Les clients avec commandes ont
+  une ligne par commande, comptées normalement.
+
+  La requête piège utilise `COUNT(*)`, qui compte les lignes, y compris la
+  ligne complétée par des NULL. Les clients 6 (Bruno Lemaire), 7 (Sofia
+  Costa) et 10 (Léo Gauthier) affichent 1 commande au lieu de 0, à
+  égalité avec de vrais clients comme Julie Bernard (3) ou Victor Blanc (8).

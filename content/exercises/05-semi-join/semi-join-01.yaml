@@ -1,0 +1,52 @@
+id: semi-join-01
+titre: Clients déjà livrés
+notion: 05-semi-join
+difficulte: facile
+schema: shop
+enonce: |
+  Le service client veut envoyer une enquête de satisfaction aux clients qui
+  ont **au moins une commande au statut `delivered`**. Chaque client ne doit
+  apparaître **qu'une seule fois**, même s'il a été livré plusieurs fois.
+
+  Utilise `WHERE EXISTS (…)` avec une sous-requête sur `orders` corrélée au
+  client.
+
+  Colonnes attendues : `customer_id`, `first_name`, `last_name`.
+  Tri : `customer_id` croissant.
+ordre_important: true
+solution: |
+  SELECT c.id AS customer_id,
+         c.first_name,
+         c.last_name
+  FROM customers c
+  WHERE EXISTS (
+      SELECT 1
+      FROM orders o
+      WHERE o.customer_id = c.id
+        AND o.status = 'delivered'
+  )
+  ORDER BY customer_id;
+requete_piege: |
+  SELECT c.id AS customer_id,
+         c.first_name,
+         c.last_name
+  FROM customers c
+  JOIN orders o ON o.customer_id = c.id
+  WHERE o.status = 'delivered'
+  ORDER BY customer_id;
+indices:
+  - "Une jointure produit une ligne par couple (client, commande) qui correspond. Que se passe-t-il pour un client livré deux fois ?"
+  - "La table `orders` ne sert ici qu'à vérifier qu'une commande livrée existe : place-la dans une sous-requête plutôt que dans le `FROM`."
+  - "Écris `WHERE EXISTS (SELECT 1 FROM orders o WHERE o.customer_id = c.id AND o.status = 'delivered')`."
+explication: |
+  `EXISTS` garde un client dès qu'il existe au moins une commande livrée à
+  son nom, et ne le renvoie qu'une fois, quel que soit le nombre de
+  commandes. Dans les données visibles : Julie Bernard (1), Karim Saidi (2),
+  Amélie Roy (5), Victor Blanc (8) et Camille Perrin (9). Julie Bernard (3),
+  dont la seule commande est annulée, n'en fait pas partie. La forme
+  `WHERE c.id IN (SELECT o.customer_id FROM orders o WHERE o.status = 'delivered')`
+  donne le même résultat.
+
+  La requête piège joint `orders` : une ligne par commande livrée. Julie
+  Bernard (1) a deux commandes livrées (1 et 3), Amélie Roy (5) aussi (5 et
+  12) : elles apparaissent deux fois. Résultat : 7 lignes au lieu de 5.

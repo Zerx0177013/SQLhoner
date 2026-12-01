@@ -1,0 +1,59 @@
+id: cross-join-02
+titre: Cours d'Informatique jamais suivis
+notion: 08-cross-join
+difficulte: moyen
+schema: university
+enonce: |
+  Le responsable du département nommé `Informatique` veut savoir quels
+  cours de son département chaque étudiant de la filière Informatique
+  n'a **jamais suivis**. Pour chaque étudiant de la filière
+  (`students.department_id`) et chaque cours du département
+  (`courses.department_id`), on garde la combinaison si l'étudiant n'a
+  **aucune inscription à ce cours, quelle que soit l'année**.
+
+  Colonnes attendues : `student_id`, `course_code`.
+  Tri : `student_id` croissant, puis `course_code` croissant.
+ordre_important: true
+solution: |
+  SELECT s.id AS student_id,
+         c.code AS course_code
+  FROM departments d
+  JOIN students s ON s.department_id = d.id
+  CROSS JOIN courses c
+  WHERE d.name = 'Informatique'
+    AND c.department_id = d.id
+    AND NOT EXISTS (
+        SELECT 1
+        FROM enrollments e
+        WHERE e.student_id = s.id
+          AND e.course_id = c.id
+    )
+  ORDER BY student_id, course_code;
+requete_piege: |
+  SELECT s.id AS student_id,
+         c.code AS course_code
+  FROM departments d
+  JOIN students s ON s.department_id = d.id
+  CROSS JOIN courses c
+  WHERE d.name = 'Informatique'
+    AND c.department_id = d.id
+    AND c.id NOT IN (SELECT e.course_id FROM enrollments e)
+  ORDER BY student_id, course_code;
+indices:
+  - "Une inscription manquante n'est dans aucune table. Commence par fabriquer toutes les combinaisons possibles (étudiant, cours), puis retire celles qui existent."
+  - "Pour savoir si une combinaison existe, il faut chercher une inscription de **cet** étudiant à **ce** cours : la recherche dépend des deux."
+  - "Ajoute `AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.student_id = s.id AND e.course_id = c.id)` à la grille étudiants × cours d'Informatique."
+explication: |
+  Le `CROSS JOIN` fabrique la grille des 25 combinaisons possibles (5
+  étudiants × 5 cours dans les données visibles), et le `NOT EXISTS`
+  corrélé à l'étudiant **et** au cours retire celles qui ont au moins une
+  inscription. Résultat visible, 16 lignes : étudiant 1 → INF302, INF401 ;
+  2 → INF301, INF302, INF401 ; 5 → INF201, INF301, INF401 ; 8 et 11 →
+  INF201, INF301, INF302, INF401. Le redoublement de l'étudiant 8 en
+  INF101 (2025 et 2026) ne change rien : `NOT EXISTS` teste seulement
+  l'existence.
+
+  La requête piège oublie de relier la recherche à l'étudiant :
+  `c.id NOT IN (SELECT e.course_id FROM enrollments e)` cherche les cours
+  que **personne** n'a jamais suivis. Seul INF401 est dans ce cas, d'où 5
+  lignes (chaque étudiant avec INF401) au lieu de 16.

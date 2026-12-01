@@ -1,0 +1,47 @@
+id: inner-join-03
+titre: Étudiants et enseignant référent
+notion: 01-inner-join
+difficulte: moyen
+schema: university
+enonce: |
+  La scolarité veut envoyer à chaque étudiant le nom de son enseignant
+  **référent** (colonne `advisor_id` de `students`). Les étudiants qui n'ont
+  pas de référent ne sont pas concernés et n'apparaissent pas.
+
+  Colonnes attendues : `student_id`, `first_name`, `last_name`, `advisor_last_name`.
+  (`first_name` et `last_name` sont ceux de l'étudiant.)
+  Tri : `student_id` croissant.
+ordre_important: true
+solution: |
+  SELECT s.id AS student_id,
+         s.first_name,
+         s.last_name,
+         t.last_name AS advisor_last_name
+  FROM students s
+  JOIN teachers t ON t.id = s.advisor_id
+  ORDER BY student_id;
+requete_piege: |
+  SELECT s.id AS student_id,
+         s.first_name,
+         s.last_name,
+         t.last_name AS advisor_last_name
+  FROM students s
+  JOIN teachers t ON t.department_id = s.department_id
+  ORDER BY student_id;
+indices:
+  - "Un étudiant a au plus un référent : la sortie contient au plus une ligne par étudiant."
+  - "Étudiants et enseignants partagent la colonne `department_id`, mais ce n'est pas elle qui désigne le référent."
+  - "Relie `teachers.id` à `students.advisor_id`."
+explication: |
+  `students.advisor_id` référence `teachers.id` : la condition
+  `t.id = s.advisor_id` associe chaque étudiant à son unique référent. Les
+  étudiants dont `advisor_id` est NULL (5, 7, 9 et 12 dans les données
+  visibles) n'ont pas de correspondance et sont écartés. Il reste
+  8 étudiants, une ligne chacun.
+
+  La requête piège joint sur le département commun : elle associe chaque
+  étudiant à **tous** les enseignants de sa filière. Léa Martin (1),
+  inscrite en Informatique, sort trois fois (Dubois, Lefèvre, Haddad) ;
+  Yanis Benali (5) et Lucas Girard (7), qui n'ont pas de référent,
+  apparaissent quand même. Le résultat a bien plus de lignes que
+  d'étudiants, et la plupart des noms de référent sont faux.

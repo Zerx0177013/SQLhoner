@@ -1,0 +1,54 @@
+id: anti-join-05
+titre: Étudiants absents en 2026
+notion: 04-anti-join
+difficulte: moyen
+schema: university
+enonce: |
+  La scolarité veut contacter les étudiants qui n'ont **aucune inscription
+  pour l'année 2026**, y compris ceux qui n'ont jamais été inscrits à quoi
+  que ce soit. Un étudiant inscrit en 2026 à au moins un cours ne fait pas
+  partie de la liste, même s'il a aussi des inscriptions d'autres années.
+
+  Colonnes attendues : `student_id`, `first_name`, `last_name`.
+  Tri : `student_id` croissant.
+ordre_important: true
+solution: |
+  SELECT s.id AS student_id,
+         s.first_name,
+         s.last_name
+  FROM students s
+  WHERE NOT EXISTS (
+      SELECT 1
+      FROM enrollments e
+      WHERE e.student_id = s.id
+        AND e.year = 2026
+  )
+  ORDER BY student_id;
+requete_piege: |
+  SELECT DISTINCT s.id AS student_id,
+         s.first_name,
+         s.last_name
+  FROM students s
+  JOIN enrollments e ON e.student_id = s.id
+  WHERE e.year <> 2026
+  ORDER BY student_id;
+indices:
+  - "« Ne pas avoir d'inscription en 2026 » n'est pas la même chose que « avoir une inscription une autre année »."
+  - "La question porte sur l'absence de toute ligne correspondante. La condition sur l'année fait partie de ce qu'on cherche, pas d'un filtre sur les étudiants."
+  - "Écris `WHERE NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.student_id = s.id AND e.year = 2026)`."
+explication: |
+  `NOT EXISTS` garde un étudiant quand il n'existe aucune inscription à son
+  nom **pour 2026**. La condition sur l'année est dans la sous-requête :
+  elle définit ce qu'on cherche à ne pas trouver. Dans les données
+  visibles : Chloé Durand (3) et Léa Martin (4), inscrites seulement en
+  2024 et 2025, et Adam Rousseau (9), jamais inscrit. Avec la forme
+  `LEFT JOIN`, la condition sur l'année doit aller dans le `ON`
+  (`LEFT JOIN enrollments e ON e.student_id = s.id AND e.year = 2026
+  WHERE e.student_id IS NULL`).
+
+  La requête piège cherche les étudiants ayant une inscription d'une autre
+  année que 2026. Elle se trompe dans les deux sens : Léa Martin (1), Hugo
+  Petit (2), Lucas Girard (7) et Manon Fontaine (8) sont inscrits en 2026
+  mais ont aussi des inscriptions de 2024 ou 2025, ils apparaissent à
+  tort ; Adam Rousseau (9), sans aucune inscription, disparaît avec la
+  jointure interne.

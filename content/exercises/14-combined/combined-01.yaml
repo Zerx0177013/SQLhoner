@@ -1,0 +1,68 @@
+id: combined-01
+titre: Note et moyenne du cours en 2026
+notion: 14-combined
+difficulte: facile
+schema: university
+enonce: |
+  Chaque étudiant veut situer sa note par rapport à la promotion. Pour
+  chaque inscription de l'année **2026** dont la note est **saisie**
+  (`grade` non NULL), affiche la note et la **moyenne 2026 du cours**,
+  calculée uniquement sur les notes saisies de 2026 et arrondie à 2
+  décimales (`ROUND(…, 2)`).
+
+  Commence par une CTE (`WITH`) qui calcule la moyenne 2026 de chaque cours,
+  puis joins-la aux inscriptions et aux cours.
+
+  Colonnes attendues : `course_code`, `student_id`, `grade`, `course_avg`.
+  Tri : `course_code` croissant, puis `student_id` croissant.
+ordre_important: true
+solution: |
+  WITH course_avg AS (
+    SELECT course_id,
+           ROUND(AVG(grade), 2) AS avg_grade
+    FROM enrollments
+    WHERE year = 2026
+    GROUP BY course_id
+  )
+  SELECT c.code AS course_code,
+         e.student_id,
+         e.grade,
+         ca.avg_grade AS course_avg
+  FROM enrollments e
+  JOIN courses c ON c.id = e.course_id
+  JOIN course_avg ca ON ca.course_id = e.course_id
+  WHERE e.year = 2026
+    AND e.grade IS NOT NULL
+  ORDER BY course_code, e.student_id;
+requete_piege: |
+  WITH course_avg AS (
+    SELECT course_id,
+           ROUND(AVG(grade), 2) AS avg_grade
+    FROM enrollments
+    GROUP BY course_id
+  )
+  SELECT c.code AS course_code,
+         e.student_id,
+         e.grade,
+         ca.avg_grade AS course_avg
+  FROM enrollments e
+  JOIN courses c ON c.id = e.course_id
+  JOIN course_avg ca ON ca.course_id = e.course_id
+  WHERE e.year = 2026
+    AND e.grade IS NOT NULL
+  ORDER BY course_code, e.student_id;
+indices:
+  - "Deux étapes : d'abord une moyenne par cours, ensuite une ligne par inscription."
+  - "Le filtre sur l'année doit s'appliquer **aussi** dans la CTE : la moyenne ne porte que sur 2026."
+  - "`AVG` ignore déjà les NULL : inutile (et faux) de les remplacer par 0."
+explication: |
+  La CTE calcule une moyenne par cours sur les seules inscriptions 2026 ;
+  `AVG` ignore les notes NULL, donc seules les notes saisies comptent. La
+  requête principale garde les inscriptions 2026 notées et y joint la
+  moyenne de leur cours.
+
+  La requête piège filtre l'année dans la requête principale mais pas dans
+  la CTE : la moyenne mélange toutes les années. Visible : le cours 1 affiche
+  11.00 au lieu de 9.25 (les notes 2025 sont comptées), le cours 6 14.17 au
+  lieu de 12.00. Le nombre de lignes est le même, seules les moyennes sont
+  fausses.

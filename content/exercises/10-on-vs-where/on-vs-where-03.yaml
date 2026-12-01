@@ -1,0 +1,56 @@
+id: on-vs-where-03
+titre: Clients de Lyon et de Paris
+notion: 10-on-vs-where
+difficulte: moyen
+schema: shop
+enonce: |
+  Les agences de Lyon et de Paris veulent connaître, pour **chacun de leurs
+  clients** (clients dont la ville est `Lyon` ou `Paris`), le nombre total de
+  commandes passées, tous statuts confondus. Un client de ces deux villes qui
+  n'a jamais commandé apparaît avec 0. Les clients des autres villes ne
+  doivent pas apparaître.
+
+  Colonnes attendues : `customer_id`, `city`, `last_name`, `nb_orders`.
+  Tri : `customer_id` croissant.
+ordre_important: true
+solution: |
+  SELECT c.id AS customer_id,
+         c.city,
+         c.last_name,
+         COUNT(o.id) AS nb_orders
+  FROM customers c
+  LEFT JOIN orders o ON o.customer_id = c.id
+  WHERE c.city IN ('Lyon', 'Paris')
+  GROUP BY c.id, c.city, c.last_name
+  ORDER BY customer_id;
+requete_piege: |
+  SELECT c.id AS customer_id,
+         c.city,
+         c.last_name,
+         COUNT(o.id) AS nb_orders
+  FROM customers c
+  LEFT JOIN orders o
+         ON o.customer_id = c.id
+        AND c.city IN ('Lyon', 'Paris')
+  GROUP BY c.id, c.city, c.last_name
+  ORDER BY customer_id;
+indices:
+  - Deux conditions ici, qui ne portent pas sur la même table.
+  - Un `ON` ne retire jamais de lignes de la table conservée.
+  - Le filtre sur la ville porte sur la table de gauche ; il doit éliminer des clients, pas seulement des correspondances.
+explication: |
+  Le `ON` d'un LEFT JOIN ne décide que des correspondances : il ne retire
+  jamais une ligne de la table de gauche. Le filtre sur la ville porte sur
+  `customers`, la table conservée : il doit donc aller dans le `WHERE`.
+
+  Dans `requete_piege`, le filtre sur la ville est dans le `ON` : un client
+  de Nantes ne trouve aucune commande « correspondante », mais il est
+  conservé par le LEFT JOIN avec 0 commande. Le résultat contient donc tous
+  les clients (10 au lieu de 6), et ceux des autres villes qui ont commandé
+  apparaissent à tort avec 0.
+
+  Autre erreur : une jointure interne avec le bon `WHERE` perd les clients
+  de Lyon ou de Paris qui n'ont jamais commandé (6 et 10 ici, 213 dans les
+  données cachées). C'est le piège symétrique de
+  `on-vs-where-01` : condition sur la table de **droite** dans le `ON`,
+  condition sur la table de **gauche** dans le `WHERE`.

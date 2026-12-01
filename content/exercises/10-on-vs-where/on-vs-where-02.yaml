@@ -1,0 +1,53 @@
+id: on-vs-where-02
+titre: Commandes livrées de chaque client
+notion: 10-on-vs-where
+difficulte: facile
+schema: shop
+enonce: |
+  Le service client prépare un état des livraisons. Il veut, pour **chaque
+  client**, la liste de ses commandes au statut `delivered` : une ligne par
+  commande livrée. Un client qui n'a **aucune** commande livrée (qu'il n'ait
+  jamais commandé ou que ses commandes soient en attente, expédiées ou
+  annulées) apparaît **une seule fois**, avec `NULL` dans `order_id` et
+  `order_date`. Pars de `customers` et rattache les commandes avec un
+  `LEFT JOIN`.
+
+  Colonnes attendues : `customer_id`, `last_name`, `order_id`, `order_date`.
+  Tri : `customer_id` croissant, puis `order_id` croissant (les `NULL` en dernier,
+  comportement par défaut de PostgreSQL).
+ordre_important: true
+solution: |
+  SELECT c.id AS customer_id,
+         c.last_name,
+         o.id AS order_id,
+         o.order_date
+  FROM customers c
+  LEFT JOIN orders o
+         ON o.customer_id = c.id
+        AND o.status = 'delivered'
+  ORDER BY customer_id, order_id;
+requete_piege: |
+  SELECT c.id AS customer_id,
+         c.last_name,
+         o.id AS order_id,
+         o.order_date
+  FROM customers c
+  LEFT JOIN orders o ON o.customer_id = c.id
+  WHERE o.status = 'delivered'
+  ORDER BY customer_id, order_id;
+indices:
+  - Tous les clients doivent figurer, même ceux qui n'ont rien reçu.
+  - Un filtre placé dans le `WHERE` s'applique après la jointure, y compris sur les lignes complétées par des NULL.
+  - "Le statut sert à choisir quelles commandes rattacher au client, pas quels clients garder : sa place est dans la condition de jointure."
+explication: |
+  La condition `o.status = 'delivered'` placée dans le `ON` limite les
+  commandes candidates à la jointure ; le LEFT JOIN garde ensuite chaque
+  client, avec des NULL s'il n'a aucune commande livrée.
+
+  Dans `requete_piege`, le `WHERE` est évalué après la jointure : les lignes
+  complétées par NULL (clients 6, 7, 10 sans commande) et les lignes des
+  commandes non livrées sont éliminées. Les clients 3 (une commande annulée)
+  et 4 (une commande en attente) disparaissent aussi. La correction courante
+  `WHERE o.status = 'delivered' OR o.id IS NULL` récupère les clients sans
+  commande, mais perd toujours ceux dont les commandes existent sans être
+  livrées (3 et 4 ici, 204 et 214 dans les données cachées).

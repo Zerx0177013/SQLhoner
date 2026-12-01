@@ -1,0 +1,58 @@
+id: lateral-03
+titre: Produit le plus cher de chaque catégorie
+notion: 13-lateral
+difficulte: moyen
+schema: shop
+enonce: |
+  Le catalogue veut, pour **chaque catégorie** (y compris celles qui n'ont
+  aucun produit rattaché directement), le produit **le plus cher** rattaché
+  directement à cette catégorie (`products.category_id`, sans compter les
+  sous-catégories), d'après le prix catalogue `price`. En cas d'égalité de
+  prix, garde le produit de plus petit `id`. Une catégorie sans produit
+  apparaît avec `product_name` et `price` à NULL.
+
+  Colonnes attendues : `category_id`, `category_name`, `product_name`, `price`.
+  Tri : `category_id` croissant.
+ordre_important: true
+solution: |
+  SELECT cat.id AS category_id,
+         cat.name AS category_name,
+         p.name AS product_name,
+         p.price
+  FROM categories cat
+  LEFT JOIN LATERAL (
+    SELECT pr.name, pr.price
+    FROM products pr
+    WHERE pr.category_id = cat.id
+    ORDER BY pr.price DESC, pr.id
+    LIMIT 1
+  ) p ON true
+  ORDER BY cat.id;
+requete_piege: |
+  SELECT cat.id AS category_id,
+         cat.name AS category_name,
+         p.name AS product_name,
+         p.price
+  FROM categories cat
+  CROSS JOIN LATERAL (
+    SELECT pr.name, pr.price
+    FROM products pr
+    WHERE pr.category_id = cat.id
+    ORDER BY pr.price DESC, pr.id
+    LIMIT 1
+  ) p
+  ORDER BY cat.id;
+indices:
+  - "Il faut un seul produit par catégorie : trier les produits de la catégorie courante et garder le premier."
+  - "Toutes les catégories doivent rester, même quand la sous-requête ne renvoie rien."
+  - "La forme externe d'une jointure latérale s'écrit `LEFT JOIN LATERAL (…) p ON true`."
+explication: |
+  La sous-requête latérale trie les produits de la catégorie courante par
+  prix décroissant (puis `id`) et garde le premier. Avec `LEFT JOIN LATERAL
+  … ON true`, une catégorie dont la sous-requête est vide est conservée avec
+  des NULL.
+
+  La requête piège utilise `CROSS JOIN LATERAL`, qui se comporte comme une
+  jointure interne : les catégories sans produit direct disparaissent.
+  Visible : Électronique (1) et Jardin (6) manquent, 6 lignes au lieu de 8.
+  Caché : Sport (31), Jeux (35) et Papeterie (38) manquent.

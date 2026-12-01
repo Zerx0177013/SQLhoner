@@ -1,0 +1,47 @@
+id: using-natural-02
+titre: Effectif attendu à chaque examen
+notion: 12-using-natural
+difficulte: moyen
+schema: university
+enonce: |
+  Pour réserver les salles, la scolarité veut, pour **chaque examen** (toutes
+  années), le nombre d'étudiants inscrits au cours concerné **la même année
+  que l'examen** : même cours, même année.
+
+  Colonnes attendues : `exam_id`, `course_id`, `year`, `nb_students`.
+  Tri : `exam_id` croissant.
+ordre_important: true
+solution: |
+  SELECT x.id AS exam_id,
+         course_id,
+         year,
+         COUNT(e.student_id) AS nb_students
+  FROM exams x
+  LEFT JOIN enrollments e USING (course_id, year)
+  GROUP BY x.id, course_id, year
+  ORDER BY exam_id;
+requete_piege: |
+  SELECT x.id AS exam_id,
+         course_id,
+         x.year,
+         COUNT(e.student_id) AS nb_students
+  FROM exams x
+  LEFT JOIN enrollments e USING (course_id)
+  GROUP BY x.id, course_id, x.year
+  ORDER BY exam_id;
+indices:
+  - Une inscription concerne un examen si elle porte sur le même cours **et** la même année.
+  - Quand les colonnes de jointure portent le même nom des deux côtés, on peut les lister dans une seule clause.
+  - "`USING` accepte plusieurs colonnes ; après `USING`, la colonne commune s'écrit sans préfixe de table."
+explication: |
+  `USING (course_id, year)` équivaut à
+  `ON e.course_id = x.course_id AND e.year = x.year`, et fusionne chaque
+  paire en une seule colonne de sortie : on écrit `course_id` et `year` sans
+  préfixe (les préfixer par `x.` fonctionne aussi). Un examen est ainsi
+  rattaché aux seules inscriptions de son cours et de son année.
+
+  `requete_piege` ne joint que sur `course_id` : chaque examen récupère les
+  inscriptions de **toutes** les années du cours. Les examens d'INF101
+  (cours 1) comptent 6 étudiants au lieu de 3, ceux de MAT101 4 au lieu de 3
+  ou de 1. Les cours qui n'ont été suivis qu'une seule année donnent le bon
+  nombre, ce qui masque l'erreur.

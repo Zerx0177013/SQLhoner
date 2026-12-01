@@ -1,0 +1,48 @@
+id: left-right-03
+titre: Annuaire des départements
+notion: 03-left-right
+difficulte: moyen
+schema: university
+enonce: |
+  Le service RH complète une requête existante qui part de la table
+  `teachers` (garde `teachers` comme **première** table du `FROM`). Il veut
+  l'annuaire des enseignants rangés par département, mais **tous** les
+  départements doivent figurer : un département sans enseignant apparaît
+  une fois, avec `NULL` dans les colonnes de l'enseignant. Les enseignants
+  rattachés à aucun département (vacataires) ne font pas partie de
+  l'annuaire.
+
+  Colonnes attendues : `department_name`, `teacher_id`, `teacher_last_name`.
+  Tri : `department_name` croissant, puis `teacher_id` croissant.
+ordre_important: true
+solution: |
+  SELECT d.name AS department_name,
+         t.id AS teacher_id,
+         t.last_name AS teacher_last_name
+  FROM teachers t
+  RIGHT JOIN departments d ON d.id = t.department_id
+  ORDER BY department_name, teacher_id;
+requete_piege: |
+  SELECT d.name AS department_name,
+         t.id AS teacher_id,
+         t.last_name AS teacher_last_name
+  FROM teachers t
+  LEFT JOIN departments d ON d.id = t.department_id
+  ORDER BY department_name, teacher_id;
+indices:
+  - "La table dont toutes les lignes doivent être conservées n'est pas celle qui est écrite en premier."
+  - "Une jointure externe peut garder la table de gauche… ou celle de droite."
+  - "Garde `FROM teachers t` et ajoute `departments` avec une jointure qui conserve toutes les lignes de la table de droite, sur `d.id = t.department_id`."
+explication: |
+  `teachers RIGHT JOIN departments` garde toutes les lignes de
+  `departments`, la table de droite. Philosophie, qui n'a aucun enseignant,
+  apparaît une fois avec `teacher_id` et `teacher_last_name` à NULL. Inès
+  Roux (7), vacataire sans département, n'a pas de correspondance du côté
+  gardé : elle est écartée, comme demandé. La forme
+  `departments d LEFT JOIN teachers t` donne exactement le même résultat ;
+  `RIGHT JOIN` sert quand on ne veut pas réordonner une requête existante.
+
+  La requête piège garde le mauvais côté. Avec un `LEFT JOIN`, ce sont tous
+  les enseignants qui sont conservés : Inès Roux apparaît avec un
+  département NULL, et Philosophie disparaît puisqu'aucun enseignant ne
+  pointe vers elle.

@@ -1,0 +1,65 @@
+id: fan-out-05
+titre: Recette et genres des films programmés
+notion: 11-fan-out
+difficulte: difficile
+schema: cinema
+enonce: |
+  Le programmateur veut, pour **chaque film programmé au moins une fois**
+  (au moins une séance, même sans billet vendu), son nombre de genres, son
+  nombre de billets vendus et sa recette (somme des prix des billets). Un
+  film sans genre ou sans billet apparaît avec 0.
+
+  Colonnes attendues : `movie_id`, `title`, `nb_genres`, `nb_tickets`, `revenue`.
+  Tri : `revenue` décroissant, puis `movie_id` croissant.
+ordre_important: true
+solution: |
+  WITH sales AS (
+    SELECT s.movie_id,
+           COUNT(t.id) AS nb_tickets,
+           COALESCE(SUM(t.price), 0) AS revenue
+    FROM screenings s
+    LEFT JOIN tickets t ON t.screening_id = s.id
+    GROUP BY s.movie_id
+  ),
+  genre_counts AS (
+    SELECT movie_id, COUNT(*) AS nb_genres
+    FROM movie_genres
+    GROUP BY movie_id
+  )
+  SELECT m.id AS movie_id,
+         m.title,
+         COALESCE(g.nb_genres, 0) AS nb_genres,
+         sa.nb_tickets,
+         sa.revenue
+  FROM sales sa
+  JOIN movies m ON m.id = sa.movie_id
+  LEFT JOIN genre_counts g ON g.movie_id = m.id
+  ORDER BY revenue DESC, movie_id;
+requete_piege: |
+  SELECT m.id AS movie_id,
+         m.title,
+         COUNT(DISTINCT mg.genre_id) AS nb_genres,
+         COUNT(DISTINCT t.id) AS nb_tickets,
+         COALESCE(SUM(t.price), 0) AS revenue
+  FROM movies m
+  JOIN screenings s ON s.movie_id = m.id
+  LEFT JOIN tickets t ON t.screening_id = s.id
+  LEFT JOIN movie_genres mg ON mg.movie_id = m.id
+  GROUP BY m.id, m.title
+  ORDER BY revenue DESC, movie_id;
+indices:
+  - "Un film peut avoir plusieurs genres et plusieurs billets : que devient chaque billet si l'on joint les deux à la fois ?"
+  - "Un `DISTINCT` peut sauver un comptage, mais pas une somme de prix (deux billets peuvent avoir le même prix)."
+  - "Agrège les billets par film et les genres par film séparément (sous-requêtes ou CTE), puis joins ces résultats au film."
+explication: |
+  Les billets et les genres sont deux relations « un film → plusieurs »
+  indépendantes. La solution agrège chacune à part (une ligne par film),
+  puis les joint : aucune ligne n'est multipliée. Partir des séances garde
+  les films programmés sans billet (`LEFT JOIN tickets`, recette 0), et le
+  `LEFT JOIN` vers les genres garde un film sans genre (0).
+
+  `requete_piege` joint billets et genres dans la même requête : chaque
+  billet est répété autant de fois que le film a de genres. Les
+  `COUNT(DISTINCT …)` masquent le problème sur les comptages, mais la somme
+  des prix est multipliée : sur les données visibles, « Orbite basse »
+  (3 genres) affiche 163.50 au lieu de 54.50, et le classement change.

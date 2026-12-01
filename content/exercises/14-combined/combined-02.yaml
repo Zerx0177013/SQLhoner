@@ -1,0 +1,90 @@
+id: combined-02
+titre: Classement des étudiants par crédits validés
+notion: 14-combined
+difficulte: moyen
+schema: university
+enonce: |
+  La scolarité classe les étudiants **de chaque filière** selon leurs
+  crédits validés. Un cours est **validé** par un étudiant s'il y a obtenu
+  une note **supérieure ou égale à 10** (n'importe quelle année) ; ses
+  `credits` ne comptent qu'**une fois** par cours, même si l'étudiant l'a
+  validé plusieurs fois.
+
+  Tous les étudiants qui ont une filière (`students.department_id` non NULL)
+  apparaissent, y compris ceux qui n'ont rien validé (0 crédit). Les
+  étudiants sans filière sont exclus.
+
+  Le rang (`rank_in_dept`) est un rang **dense** dans la filière : le plus
+  grand nombre de crédits a le rang 1, les ex-æquo partagent le même rang et
+  le rang suivant n'a pas de trou (12, 12, 6 → 1, 1, 2).
+
+  Colonnes attendues : `department_name`, `student_id`, `credits`, `rank_in_dept`.
+  Tri : `department_name` croissant, puis `rank_in_dept` croissant, puis
+  `student_id` croissant.
+ordre_important: true
+solution: |
+  WITH validated AS (
+    SELECT DISTINCT e.student_id, e.course_id
+    FROM enrollments e
+    WHERE e.grade >= 10
+  ),
+  totals AS (
+    SELECT s.id AS student_id,
+           s.department_id,
+           COALESCE(SUM(c.credits), 0) AS credits
+    FROM students s
+    LEFT JOIN validated v ON v.student_id = s.id
+    LEFT JOIN courses c ON c.id = v.course_id
+    WHERE s.department_id IS NOT NULL
+    GROUP BY s.id, s.department_id
+  )
+  SELECT d.name AS department_name,
+         t.student_id,
+         t.credits,
+         DENSE_RANK() OVER (PARTITION BY t.department_id
+                            ORDER BY t.credits DESC) AS rank_in_dept
+  FROM totals t
+  JOIN departments d ON d.id = t.department_id
+  ORDER BY department_name, rank_in_dept, t.student_id;
+requete_piege: |
+  WITH validated AS (
+    SELECT DISTINCT e.student_id, e.course_id
+    FROM enrollments e
+    WHERE e.grade >= 10
+  ),
+  totals AS (
+    SELECT s.id AS student_id,
+           s.department_id,
+           SUM(c.credits) AS credits
+    FROM students s
+    JOIN validated v ON v.student_id = s.id
+    JOIN courses c ON c.id = v.course_id
+    GROUP BY s.id, s.department_id
+  )
+  SELECT d.name AS department_name,
+         t.student_id,
+         t.credits,
+         DENSE_RANK() OVER (PARTITION BY t.department_id
+                            ORDER BY t.credits DESC) AS rank_in_dept
+  FROM totals t
+  JOIN departments d ON d.id = t.department_id
+  ORDER BY department_name, rank_in_dept, t.student_id;
+indices:
+  - "Découpe en étapes nommées : les cours validés, puis le total de crédits par étudiant, puis le rang."
+  - "Les étudiants à 0 crédit doivent survivre à l'étape du total, et une somme sur aucune ligne vaut NULL, pas 0."
+  - "Le rang se calcule avec une fonction de fenêtre partitionnée par filière ; attention à la borne : 10.00 valide le cours."
+explication: |
+  La CTE `validated` garde une seule ligne par couple (étudiant, cours)
+  validé, ce qui neutralise les validations multiples. `totals` part de
+  **tous** les étudiants ayant une filière et joint les validations en
+  externe : un étudiant sans cours validé garde une ligne, et `COALESCE`
+  transforme la somme NULL en 0. `DENSE_RANK` classe ensuite chaque
+  filière séparément.
+
+  La requête piège joint les validations en interne : les étudiants qui
+  n'ont validé aucun cours disparaissent, et les rangs des autres ne
+  changent pas, si bien que l'erreur passe inaperçue à l'œil. Visible :
+  les étudiants 5, 10 et 11 manquent (aucune note ou notes inférieures à
+  10). Caché : 111, 116 et 117.
+  Écrire `grade > 10` est une autre erreur : dans le jeu caché, l'étudiant
+  103 a validé son cours avec exactement 10.00.

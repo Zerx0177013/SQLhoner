@@ -1,0 +1,58 @@
+id: multi-table-05
+titre: Chiffre d'affaires par catégorie
+notion: 02-multi-table
+difficulte: difficile
+schema: shop
+enonce: |
+  La direction veut le chiffre d'affaires réalisé par catégorie, toutes
+  dates confondues. Le chiffre d'affaires d'une ligne de commande est
+  quantité × prix **réellement payé** sur cette ligne. Les commandes
+  **annulées** (status `'cancelled'`) sont **exclues** ; les commandes en
+  attente, expédiées ou livrées sont incluses.
+
+  Un produit est rattaché à sa catégorie directe uniquement (pas aux
+  catégories parentes). Les produits sans catégorie ne sont pas comptés.
+  Seules les catégories ayant au moins une vente ainsi comptée apparaissent.
+
+  Colonnes attendues : `category_id`, `category_name`, `revenue`.
+  Tri : `revenue` décroissant, puis `category_id` croissant.
+ordre_important: true
+solution: |
+  SELECT cat.id AS category_id,
+         cat.name AS category_name,
+         SUM(oi.quantity * oi.unit_price) AS revenue
+  FROM categories cat
+  JOIN products p ON p.category_id = cat.id
+  JOIN order_items oi ON oi.product_id = p.id
+  JOIN orders o ON o.id = oi.order_id
+  WHERE o.status <> 'cancelled'
+  GROUP BY cat.id, cat.name
+  ORDER BY revenue DESC, category_id;
+requete_piege: |
+  SELECT cat.id AS category_id,
+         cat.name AS category_name,
+         SUM(oi.quantity * p.price) AS revenue
+  FROM categories cat
+  JOIN products p ON p.category_id = cat.id
+  JOIN order_items oi ON oi.product_id = p.id
+  JOIN orders o ON o.id = oi.order_id
+  WHERE o.status <> 'cancelled'
+  GROUP BY cat.id, cat.name
+  ORDER BY revenue DESC, category_id;
+indices:
+  - "Il faut quatre tables : la catégorie, le produit, la ligne de commande et la commande (pour le statut)."
+  - "Le prix catalogue actuel (`products.price`) n'est pas toujours le prix payé. La table d'association garde le prix de la vente."
+  - "Additionne `oi.quantity * oi.unit_price` par catégorie, avec le filtre `o.status <> 'cancelled'`."
+explication: |
+  La chaîne `categories` → `products` → `order_items` → `orders` relie
+  chaque vente à sa catégorie et au statut de sa commande. Le montant vient
+  de `order_items.unit_price`, le prix payé au moment de la vente, qui
+  tient compte des promotions. Dans les données visibles : Ordinateurs
+  portables 2598.00, Audio 596.83, Cuisine 393.60, Informatique 346.60,
+  Livres 51.60.
+
+  La requête piège multiplie par `products.price`, le prix catalogue
+  actuel. Toutes les lignes vendues en promotion sont alors surévaluées :
+  Audio passe à 626.70 (le casque vendu 134.10 et l'enceinte vendue 44.93
+  sont comptés au prix plein), Cuisine à 433.50 (robot pâtissier vendu
+  359.10 compté 399.00), Informatique à 371.50.

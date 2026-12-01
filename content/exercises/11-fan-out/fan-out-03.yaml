@@ -1,0 +1,64 @@
+id: fan-out-03
+titre: Contrôle des paiements par commande
+notion: 11-fan-out
+difficulte: moyen
+schema: shop
+enonce: |
+  La comptabilité veut contrôler les commandes payées. Pour **chaque commande
+  ayant au moins un paiement**, elle veut le nombre de lignes de commande, le
+  montant des lignes (somme de `quantity * unit_price`) et le montant total
+  payé (somme de `payments.amount`).
+
+  Colonnes attendues : `order_id`, `nb_lines`, `items_total`, `paid_total`.
+  Tri : `order_id` croissant.
+ordre_important: true
+solution: |
+  WITH items AS (
+    SELECT order_id,
+           COUNT(*) AS nb_lines,
+           SUM(quantity * unit_price) AS items_total
+    FROM order_items
+    GROUP BY order_id
+  ),
+  paid AS (
+    SELECT order_id,
+           SUM(amount) AS paid_total
+    FROM payments
+    GROUP BY order_id
+  )
+  SELECT p.order_id,
+         i.nb_lines,
+         i.items_total,
+         p.paid_total
+  FROM paid p
+  JOIN items i ON i.order_id = p.order_id
+  ORDER BY p.order_id;
+requete_piege: |
+  SELECT o.id AS order_id,
+         COUNT(DISTINCT oi.product_id) AS nb_lines,
+         SUM(oi.quantity * oi.unit_price) AS items_total,
+         SUM(p.amount) AS paid_total
+  FROM orders o
+  JOIN order_items oi ON oi.order_id = o.id
+  JOIN payments p ON p.order_id = o.id
+  GROUP BY o.id
+  ORDER BY order_id;
+indices:
+  - Une commande peut avoir plusieurs lignes et plusieurs paiements.
+  - Une commande à 3 lignes et 2 paiements produit 6 lignes après jointure ; chaque montant y est répété. `SUM(DISTINCT …)` n'est pas une solution, deux paiements peuvent avoir le même montant.
+  - Calcule chaque somme dans sa propre sous-requête (ou CTE) groupée par commande, puis joins les résultats.
+explication: |
+  Les lignes de commande et les paiements sont deux tables filles
+  indépendantes de `orders`. Les joindre en même temps produit, pour chaque
+  commande, toutes les combinaisons ligne × paiement : chaque montant de
+  ligne est répété autant de fois qu'il y a de paiements, et inversement.
+  En agrégeant chaque table séparément (une ligne par commande), puis en
+  joignant les agrégats, on joint du 1-1 et rien n'est multiplié.
+
+  `requete_piege` se protège sur `nb_lines` avec `COUNT(DISTINCT …)`, mais
+  pas sur les sommes : la commande 3 (3 lignes × 2 paiements) affiche
+  2687.40 de lignes au lieu de 1343.70 et 4031.10 payés au lieu de 1343.70.
+  Même une commande à un seul paiement est faussée dès qu'elle a plusieurs
+  lignes : la commande 1 (2 lignes) affiche 105.48 payés au lieu de 52.74. `SUM(DISTINCT p.amount)` ne
+  répare pas : la commande 8 a deux paiements de 500.00 (et la commande 505
+  deux paiements de 300.00), comptés une seule fois.

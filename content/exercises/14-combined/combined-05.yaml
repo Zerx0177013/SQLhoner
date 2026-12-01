@@ -1,0 +1,77 @@
+id: combined-05
+titre: Progression des redoublants
+notion: 14-combined
+difficulte: difficile
+schema: university
+enonce: |
+  La commission pédagogique s'intéresse aux redoublements. Pour chaque
+  inscription d'un étudiant à un cours qu'il avait **déjà suivi une année
+  antérieure**, affiche la note de cette inscription, la note de
+  l'inscription **précédente au même cours** (l'année la plus proche
+  avant), et l'écart `grade - previous_grade` (NULL si l'une des deux
+  notes est NULL). Les inscriptions sans inscription antérieure au même
+  cours n'apparaissent pas.
+
+  Colonnes attendues : `student_id`, `course_code`, `year`, `grade`, `previous_grade`, `delta`.
+  Tri : `student_id` croissant, puis `course_code` croissant, puis `year`
+  croissant.
+ordre_important: true
+solution: |
+  WITH hist AS (
+    SELECT e.student_id,
+           e.course_id,
+           e.year,
+           e.grade,
+           LAG(e.grade) OVER w AS previous_grade,
+           LAG(e.year) OVER w AS previous_year
+    FROM enrollments e
+    WINDOW w AS (PARTITION BY e.student_id, e.course_id ORDER BY e.year)
+  )
+  SELECT h.student_id,
+         c.code AS course_code,
+         h.year,
+         h.grade,
+         h.previous_grade,
+         h.grade - h.previous_grade AS delta
+  FROM hist h
+  JOIN courses c ON c.id = h.course_id
+  WHERE h.previous_year IS NOT NULL
+  ORDER BY h.student_id, course_code, h.year;
+requete_piege: |
+  WITH hist AS (
+    SELECT e.student_id,
+           e.course_id,
+           e.year,
+           e.grade,
+           LAG(e.grade) OVER w AS previous_grade,
+           LAG(e.year) OVER w AS previous_year
+    FROM enrollments e
+    WINDOW w AS (PARTITION BY e.student_id ORDER BY e.year)
+  )
+  SELECT h.student_id,
+         c.code AS course_code,
+         h.year,
+         h.grade,
+         h.previous_grade,
+         h.grade - h.previous_grade AS delta
+  FROM hist h
+  JOIN courses c ON c.id = h.course_id
+  WHERE h.previous_year IS NOT NULL
+  ORDER BY h.student_id, course_code, h.year;
+indices:
+  - "Il faut comparer chaque inscription à la précédente du **même étudiant dans le même cours**."
+  - "Une fonction de fenêtre peut aller chercher la valeur de la ligne précédente ; on ne peut pas la filtrer dans le même `WHERE`, il faut une étape intermédiaire."
+  - "`LAG(…) OVER (PARTITION BY student_id, course_id ORDER BY year)`, puis garde les lignes qui ont une année précédente."
+explication: |
+  La fenêtre est partitionnée par étudiant **et** par cours, triée par
+  année : `LAG` renvoie l'inscription précédente au même cours. On filtre
+  ensuite, dans la requête externe, les lignes qui ont une année
+  précédente (on teste `previous_year`, pas `previous_grade`, qui peut
+  être NULL si la note précédente manque). Visible : étudiant 7 au cours 5
+  (6.50 → 10.50) et étudiant 8 au cours 1 (8.00 → 11.00).
+
+  La requête piège partitionne seulement par étudiant : `LAG` va chercher
+  l'inscription précédente **de l'étudiant**, tous cours confondus. Toute
+  personne inscrite plusieurs années apparaît, même sans redoublement, avec
+  une note précédente d'un autre cours. Ainsi l'étudiant 7 au cours 6 en
+  2026 est comparé à sa note 2025 du cours 5.

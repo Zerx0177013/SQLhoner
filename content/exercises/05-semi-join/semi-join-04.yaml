@@ -1,0 +1,66 @@
+id: semi-join-04
+titre: Montant des commandes contenant un produit haut de gamme
+notion: 05-semi-join
+difficulte: difficile
+schema: shop
+enonce: |
+  Le responsable des ventes veut savoir combien dépensent les clients
+  quand leur commande contient un article cher. On considère les commandes
+  qui contiennent **au moins un produit dont le prix catalogue
+  (`products.price`) est strictement supérieur à 200 €**.
+
+  Pour chaque client, calcule le **montant total de ces commandes**, en
+  comptant **toutes leurs lignes** (y compris les produits à 200 € ou
+  moins), avec le montant d'une ligne = `quantity * unit_price`. Les
+  commandes `cancelled` sont **exclues** ; tous les autres statuts sont
+  inclus. Seuls les clients qui ont au moins une telle commande
+  apparaissent.
+
+  Colonnes attendues : `customer_id`, `total_amount`.
+  Tri : `customer_id` croissant.
+ordre_important: true
+solution: |
+  SELECT o.customer_id,
+         SUM(oi.quantity * oi.unit_price) AS total_amount
+  FROM orders o
+  JOIN order_items oi ON oi.order_id = o.id
+  WHERE o.status <> 'cancelled'
+    AND EXISTS (
+        SELECT 1
+        FROM order_items x
+        JOIN products p ON p.id = x.product_id
+        WHERE x.order_id = o.id
+          AND p.price > 200
+    )
+  GROUP BY o.customer_id
+  ORDER BY o.customer_id;
+requete_piege: |
+  SELECT o.customer_id,
+         SUM(oi.quantity * oi.unit_price) AS total_amount
+  FROM orders o
+  JOIN order_items oi ON oi.order_id = o.id
+  JOIN products p ON p.id = oi.product_id
+  WHERE o.status <> 'cancelled'
+    AND p.price > 200
+  GROUP BY o.customer_id
+  ORDER BY o.customer_id;
+indices:
+  - "Il y a deux questions distinctes : quelles commandes retenir, et quelles lignes additionner. La condition sur le prix ne porte que sur la première."
+  - "Si tu filtres les lignes de commande sur le prix, tu ne gardes que les lignes chères, et le total ne contient plus les autres articles. Teste plutôt l'existence d'une ligne chère dans la même commande."
+  - "Additionne toutes les lignes de `order_items` de la commande, et ajoute `AND EXISTS (SELECT 1 FROM order_items x JOIN products p ON p.id = x.product_id WHERE x.order_id = o.id AND p.price > 200)`."
+explication: |
+  La jointure `orders` → `order_items` donne toutes les lignes de chaque
+  commande. `EXISTS` décide, commande par commande, s'il y a parmi ses
+  lignes un produit à plus de 200 €, sans retirer ni dupliquer aucune
+  ligne. Le `SUM` porte donc sur la commande entière. Dans les données
+  visibles, les commandes retenues sont la 3 (ordinateur + souris + câbles,
+  1343.70), la 5 (robot + bouilloire, 393.60) et la 8 (ordinateur + casque,
+  1448.00) ; la commande 4, annulée, est exclue. Résultat : client 1 →
+  1343.70, client 5 → 393.60, client 9 → 1448.00.
+
+  La requête piège met la condition `p.price > 200` sur les lignes
+  additionnées : elle ne garde que les articles chers. Le client 1 obtient
+  1299.00 (la souris et les câbles de la commande 3 disparaissent), le
+  client 5 obtient 359.10 (sans la bouilloire) et le client 9 1299.00
+  (sans le casque). La semi-jointure sert justement à tester une
+  condition sur une commande sans filtrer ses lignes.

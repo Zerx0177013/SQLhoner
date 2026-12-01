@@ -1,0 +1,50 @@
+id: non-equi-03
+titre: Palier de fidélité de chaque client
+notion: 09-non-equi
+difficulte: moyen
+schema: shop
+enonce: |
+  Le service fidélité veut le palier (`loyalty_tiers`) de **chaque
+  client**, d'après ses points (`customers.loyalty_points`). Un client
+  appartient au palier dont il atteint le minimum (`min_points`) sans
+  dépasser le maximum (`max_points`), bornes incluses. Chaque client a
+  exactement un palier.
+
+  Colonnes attendues : `customer_id`, `first_name`, `last_name`, `tier_name`.
+  Tri : `customer_id` croissant.
+ordre_important: true
+solution: |
+  SELECT c.id AS customer_id,
+         c.first_name,
+         c.last_name,
+         t.name AS tier_name
+  FROM customers c
+  JOIN loyalty_tiers t
+    ON c.loyalty_points >= t.min_points
+   AND (t.max_points IS NULL OR c.loyalty_points <= t.max_points)
+  ORDER BY customer_id;
+requete_piege: |
+  SELECT c.id AS customer_id,
+         c.first_name,
+         c.last_name,
+         t.name AS tier_name
+  FROM customers c
+  JOIN loyalty_tiers t
+    ON c.loyalty_points BETWEEN t.min_points AND t.max_points
+  ORDER BY customer_id;
+indices:
+  - "Compte les lignes de ton résultat et compare au nombre de clients. Lequel manque, et combien a-t-il de points ?"
+  - "Comparer un nombre à NULL ne donne jamais vrai : `5200 <= NULL` est inconnu. La borne haute doit être traitée à part quand elle est absente."
+  - "Remplace la borne haute par `(t.max_points IS NULL OR c.loyalty_points <= t.max_points)`, ou compare à `COALESCE(t.max_points, …)` avec une très grande valeur."
+explication: |
+  La borne basse est toujours renseignée ; la borne haute n'est testée que
+  si elle existe, grâce à `t.max_points IS NULL OR …`. Chaque client
+  trouve ainsi un palier. Dans les données visibles, 10 lignes : 6 clients
+  Bronze, Julie Bernard (1) et Victor Blanc (8) en Argent, Camille Perrin
+  (9) en Or, et Amélie Roy (5), 5200 points, en Platine.
+
+  La requête piège utilise `BETWEEN t.min_points AND t.max_points`. Pour
+  le palier Platine, `5200 <= NULL` est inconnu : Amélie Roy ne trouve
+  aucun palier et la jointure interne la fait disparaître, sans erreur.
+  Résultat : 9 lignes au lieu de 10. Les données cachées contiennent un
+  client à 5000 points pile, pour vérifier aussi la borne basse incluse.

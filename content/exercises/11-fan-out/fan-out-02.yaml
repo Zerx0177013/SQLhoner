@@ -1,0 +1,62 @@
+id: fan-out-02
+titre: Inscrits et examens 2026
+notion: 11-fan-out
+difficulte: moyen
+schema: university
+enonce: |
+  La scolarité prépare le planning de 2026. Pour chaque cours ayant au moins
+  un inscrit en 2026, elle veut le nombre d'inscrits en 2026 et le nombre
+  d'examens prévus en 2026 pour ce cours (éventuellement 0).
+
+  Colonnes attendues : `course_code`, `nb_students`, `nb_exams`.
+  Tri : `course_code` croissant.
+ordre_important: true
+solution: |
+  SELECT c.code AS course_code,
+         COUNT(DISTINCT e.student_id) AS nb_students,
+         COUNT(DISTINCT x.id) AS nb_exams
+  FROM courses c
+  JOIN enrollments e
+    ON e.course_id = c.id
+   AND e.year = 2026
+  LEFT JOIN exams x
+         ON x.course_id = c.id
+        AND x.year = 2026
+  GROUP BY c.id, c.code
+  ORDER BY course_code;
+requete_piege: |
+  SELECT c.code AS course_code,
+         COUNT(e.student_id) AS nb_students,
+         COUNT(x.id) AS nb_exams
+  FROM courses c
+  JOIN enrollments e
+    ON e.course_id = c.id
+   AND e.year = 2026
+  LEFT JOIN exams x
+         ON x.course_id = c.id
+        AND x.year = 2026
+  GROUP BY c.id, c.code
+  ORDER BY course_code;
+indices:
+  - Inscriptions et examens sont deux listes indépendantes rattachées au même cours.
+  - Un cours avec 3 inscrits et 2 examens produit combien de lignes après les deux jointures ?
+  - Compte des identifiants distincts de chaque côté (ou agrège chaque table à part avant de joindre), et n'oublie pas l'année des examens.
+explication: |
+  Chaque inscription d'un cours est combinée avec chacun de ses examens :
+  le cours INF101 (3 inscrits, 2 examens en 2026) donne 6 lignes. Compter
+  des identifiants distincts annule cette multiplication. Les examens sont
+  rattachés par une jointure externe (avec l'année dans le `ON`) pour que
+  les cours sans examen restent, avec 0.
+
+  `requete_piege` compte les lignes de la jointure : INF101 affiche 6
+  inscrits et 6 examens au lieu de 3 et 2, INF201 et PHY101 4 et 4 au lieu
+  de 2 et 2. Dans les données cachées, INF210 (3 inscrits, 3 examens)
+  affiche 9 et 9. Les cours qui n'ont qu'un examen ou aucun ne sont pas
+  touchés, ce qui rend l'erreur difficile à repérer.
+
+  `COUNT(DISTINCT …)` est un pansement : il ne marche que pour des
+  comptages, pas pour une somme (deux montants égaux seraient fusionnés).
+  La méthode robuste est d'agréger avant de joindre : compter les inscrits
+  2026 par cours dans une sous-requête, les examens 2026 par cours dans une
+  autre, puis joindre ces deux résultats (une ligne par cours chacun) à
+  `courses`, avec `COALESCE(…, 0)` côté examens.

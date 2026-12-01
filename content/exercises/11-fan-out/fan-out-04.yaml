@@ -1,0 +1,73 @@
+id: fan-out-04
+titre: Bilan financier par client
+notion: 11-fan-out
+difficulte: difficile
+schema: shop
+enonce: |
+  La direction financière veut un bilan par client, limité aux commandes
+  **non annulées** (statut différent de `cancelled`). Pour chaque client ayant
+  au moins une commande non annulée, elle veut :
+  - `nb_orders` : le nombre de commandes non annulées ;
+  - `items_total` : le montant de leurs lignes (somme de `quantity * unit_price`) ;
+  - `paid_total` : le total des paiements reçus pour ces commandes, 0 si
+    aucun paiement (commandes en attente).
+
+  Colonnes attendues : `customer_id`, `nb_orders`, `items_total`, `paid_total`.
+  Tri : `customer_id` croissant.
+ordre_important: true
+solution: |
+  WITH valid_orders AS (
+    SELECT id, customer_id
+    FROM orders
+    WHERE status <> 'cancelled'
+  ),
+  items AS (
+    SELECT order_id,
+           SUM(quantity * unit_price) AS items_total
+    FROM order_items
+    GROUP BY order_id
+  ),
+  paid AS (
+    SELECT order_id,
+           SUM(amount) AS paid_total
+    FROM payments
+    GROUP BY order_id
+  )
+  SELECT o.customer_id,
+         COUNT(*) AS nb_orders,
+         SUM(i.items_total) AS items_total,
+         COALESCE(SUM(p.paid_total), 0) AS paid_total
+  FROM valid_orders o
+  JOIN items i ON i.order_id = o.id
+  LEFT JOIN paid p ON p.order_id = o.id
+  GROUP BY o.customer_id
+  ORDER BY o.customer_id;
+requete_piege: |
+  SELECT o.customer_id,
+         COUNT(DISTINCT o.id) AS nb_orders,
+         SUM(oi.quantity * oi.unit_price) AS items_total,
+         COALESCE(SUM(p.amount), 0) AS paid_total
+  FROM orders o
+  JOIN order_items oi ON oi.order_id = o.id
+  LEFT JOIN payments p ON p.order_id = o.id
+  WHERE o.status <> 'cancelled'
+  GROUP BY o.customer_id
+  ORDER BY o.customer_id;
+indices:
+  - Trois niveaux - client, commande, puis deux tables filles indépendantes (lignes et paiements).
+  - Le résultat doit d'abord être juste au niveau de chaque commande avant d'être cumulé par client ; une commande en attente n'a aucun paiement mais doit garder ses lignes.
+  - Ramène lignes et paiements à une ligne par commande (sous-requêtes groupées), joins-les aux commandes non annulées (les paiements en jointure externe), puis regroupe par client.
+explication: |
+  Le calcul se fait en deux étages. D'abord, les lignes et les paiements
+  sont agrégés séparément par commande : on obtient au plus une ligne par
+  commande de chaque côté. On les joint ensuite aux commandes non annulées
+  (jointure externe pour les paiements, car une commande en attente n'en a
+  pas), puis on cumule par client. Comme chaque commande n'apparaît qu'une
+  fois, `COUNT(*)` compte les commandes et les sommes ne sont pas gonflées.
+
+  `requete_piege` compte bien les commandes avec `COUNT(DISTINCT o.id)`, mais
+  ses sommes sont calculées sur le produit lignes × paiements : le client 1
+  affiche 2740.14 de lignes et 4136.58 payés au lieu de 1396.44 et 1396.44 ;
+  seul le client 4 (une commande en attente à une ligne) est juste. Remplacer le `LEFT JOIN payments` par un `JOIN`
+  ferait en plus disparaître les commandes en attente (client 4, et le
+  client 204 des données cachées).

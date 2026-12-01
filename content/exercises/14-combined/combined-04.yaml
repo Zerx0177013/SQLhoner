@@ -1,0 +1,83 @@
+id: combined-04
+titre: Chiffre d'affaires par rayon principal
+notion: 14-combined
+difficulte: difficile
+schema: shop
+enonce: |
+  Les catégories forment un arbre (`categories.parent_id`, NULL pour une
+  catégorie racine). La direction veut le chiffre d'affaires de chaque
+  **catégorie racine**, en comptant les ventes de **tous** les produits de
+  son sous-arbre, quelle que soit la profondeur (la racine, ses enfants,
+  leurs enfants, etc.).
+
+  Chiffre d'affaires : somme de `quantity * unit_price` des lignes de
+  commande, commandes `cancelled` exclues (tous les autres statuts comptent).
+  Les produits sans catégorie sont ignorés. Toutes les racines apparaissent,
+  avec 0 si leur sous-arbre n'a rien vendu.
+
+  Colonnes attendues : `root_name`, `revenue`.
+  Tri : `root_name` croissant.
+ordre_important: true
+solution: |
+  WITH RECURSIVE tree AS (
+    SELECT id AS category_id,
+           id AS root_id
+    FROM categories
+    WHERE parent_id IS NULL
+    UNION ALL
+    SELECT c.id, t.root_id
+    FROM categories c
+    JOIN tree t ON c.parent_id = t.category_id
+  ),
+  sales AS (
+    SELECT p.category_id,
+           SUM(oi.quantity * oi.unit_price) AS amount
+    FROM order_items oi
+    JOIN orders o ON o.id = oi.order_id
+    JOIN products p ON p.id = oi.product_id
+    WHERE o.status <> 'cancelled'
+    GROUP BY p.category_id
+  )
+  SELECT r.name AS root_name,
+         COALESCE(SUM(s.amount), 0) AS revenue
+  FROM categories r
+  JOIN tree t ON t.root_id = r.id
+  LEFT JOIN sales s ON s.category_id = t.category_id
+  WHERE r.parent_id IS NULL
+  GROUP BY r.id, r.name
+  ORDER BY root_name;
+requete_piege: |
+  WITH sales AS (
+    SELECT p.category_id,
+           SUM(oi.quantity * oi.unit_price) AS amount
+    FROM order_items oi
+    JOIN orders o ON o.id = oi.order_id
+    JOIN products p ON p.id = oi.product_id
+    WHERE o.status <> 'cancelled'
+    GROUP BY p.category_id
+  )
+  SELECT r.name AS root_name,
+         COALESCE(SUM(s.amount), 0) AS revenue
+  FROM categories r
+  LEFT JOIN categories ch ON ch.parent_id = r.id
+  LEFT JOIN sales s ON s.category_id IN (r.id, ch.id)
+  WHERE r.parent_id IS NULL
+  GROUP BY r.id, r.name
+  ORDER BY root_name;
+indices:
+  - "Il faut rattacher chaque catégorie à sa racine, quel que soit le nombre de niveaux qui les séparent."
+  - "Combien de niveaux l'arbre peut-il avoir ? Une auto-jointure ne descend que d'un niveau."
+  - "Utilise une CTE `WITH RECURSIVE` qui rattache chaque catégorie à sa racine. Agrège les ventes par catégorie dans une CTE séparée, puis additionne-les par racine en partant des racines pour garder celles à 0."
+explication: |
+  La CTE récursive part des racines (`parent_id IS NULL`) et ajoute à
+  chaque tour les enfants des catégories déjà trouvées, en propageant
+  `root_id` : chaque catégorie de l'arbre est rattachée à sa racine. Les
+  ventes, agrégées par catégorie dans `sales`, sont ensuite additionnées
+  par racine ; le `LEFT JOIN` et le `COALESCE` gardent les racines à 0.
+
+  La requête piège ne descend que d'un niveau (racine et enfants
+  directs). Les petits-enfants sont oubliés : visible, les ventes de
+  « Ordinateurs portables » (Électronique > Informatique > Ordinateurs
+  portables) manquent dans le total d'Électronique ; caché, « Accessoires
+  vélo » (Sport) et « Consoles » (Jeux). Ajouter une deuxième
+  auto-jointure ne ferait que repousser le problème au niveau suivant.

@@ -1,0 +1,44 @@
+id: inner-join-01
+titre: Cours et départements
+notion: 01-inner-join
+difficulte: facile
+schema: university
+enonce: |
+  Le secrétariat prépare la plaquette des formations. Il veut, pour chaque
+  cours, son code, son titre et le nom du département qui le propose.
+
+  Utilise un `INNER JOIN` entre `courses` et `departments`.
+
+  Colonnes attendues : `course_code`, `course_title`, `department_name`.
+  Tri : `course_code` croissant.
+ordre_important: true
+solution: |
+  SELECT c.code AS course_code,
+         c.title AS course_title,
+         d.name AS department_name
+  FROM courses c
+  JOIN departments d ON d.id = c.department_id
+  ORDER BY course_code;
+requete_piege: |
+  SELECT c.code AS course_code,
+         c.title AS course_title,
+         d.name AS department_name
+  FROM courses c
+  JOIN departments d ON d.id = c.id
+  ORDER BY course_code;
+indices:
+  - "Chaque cours possède une clé étrangère qui désigne le département qui le propose."
+  - "La condition de jointure relie cette clé étrangère de `courses` à la clé primaire de `departments`, et non les deux colonnes `id` entre elles."
+  - "Condition de jointure à écrire dans le ON : `d.id = c.department_id`."
+explication: |
+  `courses.department_id` référence `departments.id` : c'est cette égalité
+  qui associe chaque cours à son département. Comme `department_id` est
+  NOT NULL, chaque cours trouve exactement un département et les 10 cours
+  apparaissent.
+
+  La requête piège joint sur `d.id = c.id`, c'est-à-dire « le département
+  qui porte le même numéro que le cours ». Elle s'exécute sans erreur mais
+  ne garde que les cours 1 à 5 (il n'y a que 5 départements), et les
+  associe au hasard des numéros : « Structures de données » se retrouve en
+  Mathématiques, « Bases de données » en Physique, « Réseaux » en
+  Philosophie, « Analyse » en Langues. Les cours 6 à 10 disparaissent.

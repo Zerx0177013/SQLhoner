@@ -1,0 +1,53 @@
+id: cross-join-03
+titre: Montant commandé par les clients parisiens
+notion: 08-cross-join
+difficulte: facile
+schema: shop
+enonce: |
+  L'agence de Paris veut, pour chaque client dont la ville
+  (`customers.city`) est `Paris`, le **montant total de ses commandes**,
+  avec le montant d'une ligne = `quantity * unit_price`.
+
+  Les commandes `cancelled` sont **exclues** ; les commandes `pending`,
+  `shipped` et `delivered` sont incluses. Un client parisien qui n'a
+  aucune commande non annulée n'apparaît pas.
+
+  Colonnes attendues : `customer_id`, `total_amount`.
+  Tri : `customer_id` croissant.
+ordre_important: true
+solution: |
+  SELECT c.id AS customer_id,
+         SUM(oi.quantity * oi.unit_price) AS total_amount
+  FROM customers c
+  JOIN orders o ON o.customer_id = c.id
+  JOIN order_items oi ON oi.order_id = o.id
+  WHERE c.city = 'Paris'
+    AND o.status <> 'cancelled'
+  GROUP BY c.id
+  ORDER BY customer_id;
+requete_piege: |
+  SELECT c.id AS customer_id,
+         SUM(oi.quantity * oi.unit_price) AS total_amount
+  FROM customers c, orders o
+  JOIN order_items oi ON oi.order_id = o.id
+  WHERE c.city = 'Paris'
+    AND o.status <> 'cancelled'
+  GROUP BY c.id
+  ORDER BY customer_id;
+indices:
+  - "Trois tables interviennent. Vérifie que chacune est reliée à la précédente par une condition."
+  - "Si deux tables sont listées sans condition qui les relie, chaque ligne de l'une est associée à chaque ligne de l'autre : chaque client recevrait toutes les commandes de la boutique."
+  - "Relie explicitement les commandes à leur client avec `JOIN orders o ON o.customer_id = c.id`, puis les lignes à leur commande."
+explication: |
+  Chaque jointure a sa condition : une commande n'est associée qu'à son
+  client, une ligne de commande qu'à sa commande. Dans les données
+  visibles, les Parisiens sont Karim Saidi (2), Olivier Chevalier (4) et
+  Camille Perrin (9). Client 2 : commandes 2 (163.80) et 10 (44.93, en
+  attente) → 208.73 ; client 4 : commande 9 (38.70, en attente) → 38.70 ;
+  client 9 : commandes 8 (1448.00) et 11 (123.86) → 1571.86.
+
+  La requête piège liste `customers c, orders o` sans condition entre
+  eux : la virgule est un produit cartésien. Chaque client parisien est
+  associé à **toutes** les commandes non annulées de la boutique, et
+  reçoit le même total, 4036.13. Aucune erreur n'est signalée : seul le
+  résultat, trop beau pour être vrai, trahit l'oubli.

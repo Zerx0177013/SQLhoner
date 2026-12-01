@@ -1,0 +1,51 @@
+id: self-join-04
+titre: Clients voisins
+notion: 07-self-join
+difficulte: moyen
+schema: shop
+enonce: |
+  Pour organiser des livraisons groupées, la logistique veut toutes les
+  **paires de clients distincts qui habitent la même ville**
+  (`customers.city`).
+
+  Chaque paire n'apparaît **qu'une seule fois**, avec le plus petit
+  identifiant en premier : (2, 9) mais pas (9, 2). Un client n'est jamais
+  associé à lui-même.
+
+  Colonnes attendues : `customer_id_1`, `customer_id_2`, `city`.
+  Tri : `customer_id_1` croissant, puis `customer_id_2` croissant.
+ordre_important: true
+solution: |
+  SELECT a.id AS customer_id_1,
+         b.id AS customer_id_2,
+         a.city
+  FROM customers a
+  JOIN customers b
+    ON b.city = a.city
+   AND a.id < b.id
+  ORDER BY customer_id_1, customer_id_2;
+requete_piege: |
+  SELECT a.id AS customer_id_1,
+         b.id AS customer_id_2,
+         a.city
+  FROM customers a
+  JOIN customers b
+    ON b.city = a.city
+   AND a.id <> b.id
+  ORDER BY customer_id_1, customer_id_2;
+indices:
+  - "Une paire, c'est deux lignes de la même table : lis `customers` deux fois. Avec la seule condition sur la ville, regarde ce que devient chaque client."
+  - "Exclure le client lui-même ne suffit pas : chaque paire sort alors dans les deux sens. Il faut une condition qui ne laisse passer qu'un seul des deux ordres."
+  - "En plus de `b.city = a.city`, impose `a.id < b.id`."
+explication: |
+  Avec deux alias `a` et `b` sur `customers`, la condition `b.city =
+  a.city` associe les clients d'une même ville. `a.id < b.id` élimine à la
+  fois les paires (a, a) et l'une des deux orientations de chaque paire.
+  Dans les données visibles, 6 paires : à Lyon (1, 6), (1, 10), (6, 10) ;
+  à Paris (2, 4), (2, 9), (4, 9).
+
+  La requête piège utilise `a.id <> b.id` : elle enlève bien les paires
+  (a, a), mais garde (1, 6) **et** (6, 1), (2, 9) **et** (9, 2), etc.
+  Résultat : 12 lignes au lieu de 6, chaque paire en double. Sans aucune
+  condition sur les `id`, on aurait en plus les 10 paires d'un client avec
+  lui-même (22 lignes).

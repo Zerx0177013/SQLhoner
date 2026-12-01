@@ -1,0 +1,62 @@
+id: non-equi-06
+titre: Séances qui se chevauchent
+notion: 09-non-equi
+difficulte: difficile
+schema: cinema
+enonce: |
+  Le responsable du planning soupçonne des erreurs : deux séances de la
+  **même salle** ne devraient jamais être en cours en même temps. Liste les
+  paires de séances d'une même salle qui se chevauchent, avec la durée du
+  chevauchement en minutes. Une séance va de `starts_at` à `ends_at` ; deux
+  séances bout à bout (l'une commence exactement quand l'autre finit) ne se
+  chevauchent **pas**.
+
+  Chaque paire n'apparaît qu'une fois, avec le plus petit identifiant de
+  séance en premier.
+
+  Colonnes attendues : `room_name`, `first_screening_id`, `second_screening_id`, `overlap_min` (nombre entier de minutes).
+  Tri : `room_name`, puis `first_screening_id`, puis `second_screening_id`.
+ordre_important: true
+solution: |
+  SELECT r.name AS room_name,
+         s1.id AS first_screening_id,
+         s2.id AS second_screening_id,
+         EXTRACT(EPOCH FROM LEAST(s1.ends_at, s2.ends_at)
+                          - GREATEST(s1.starts_at, s2.starts_at))::int / 60 AS overlap_min
+  FROM screenings s1
+  JOIN screenings s2
+    ON s2.room_id = s1.room_id
+   AND s1.id < s2.id
+   AND s1.starts_at < s2.ends_at
+   AND s2.starts_at < s1.ends_at
+  JOIN rooms r ON r.id = s1.room_id
+  ORDER BY room_name, first_screening_id, second_screening_id;
+requete_piege: |
+  SELECT r.name AS room_name,
+         s1.id AS first_screening_id,
+         s2.id AS second_screening_id,
+         EXTRACT(EPOCH FROM LEAST(s1.ends_at, s2.ends_at)
+                          - GREATEST(s1.starts_at, s2.starts_at))::int / 60 AS overlap_min
+  FROM screenings s1
+  JOIN screenings s2
+    ON s2.room_id = s1.room_id
+   AND s1.id < s2.id
+   AND s1.starts_at <= s2.ends_at
+   AND s2.starts_at <= s1.ends_at
+  JOIN rooms r ON r.id = s1.room_id
+  ORDER BY room_name, first_screening_id, second_screening_id;
+indices:
+  - Il faut comparer chaque séance aux autres séances de la même table, dans la même salle.
+  - Deux intervalles se chevauchent quand chacun commence avant la fin de l'autre ; demande-toi si « avant » doit être strict.
+  - Joins `screenings` à elle-même sur la salle, avec `s1.id < s2.id` pour ne garder chaque paire qu'une fois, et deux inégalités strictes croisées entre débuts et fins.
+explication: |
+  Deux séances `[a, b[` et `[c, d[` se chevauchent si et seulement si
+  `a < d` et `c < b`. Cette condition croisée couvre tous les cas (l'une
+  contient l'autre, décalage d'un côté ou de l'autre), et `s1.id < s2.id`
+  évite la paire symétrique et la séance avec elle-même. La durée commune va
+  du plus tardif des débuts au plus précoce des fins.
+
+  `requete_piege` utilise `<=` : deux séances bout à bout sont alors
+  comptées comme un chevauchement de 0 minute. Sur les données visibles, la
+  paire 8 → 9 de la Salle Varda (fin 11:25, début 11:25) apparaît en trop à
+  côté de la vraie paire 4 / 5 de la Salle Méliès.

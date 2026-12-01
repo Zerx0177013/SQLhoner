@@ -1,0 +1,55 @@
+id: semi-join-03
+titre: Points de fidélité des clients livrés, par ville
+notion: 05-semi-join
+difficulte: moyen
+schema: shop
+enonce: |
+  Le service fidélité s'intéresse aux clients qui ont **au moins une
+  commande au statut `delivered`**. Pour chaque ville, il veut le nombre de
+  ces clients et le **total de leurs points de fidélité**
+  (`customers.loyalty_points`, compté une fois par client).
+
+  Seules les villes qui ont au moins un tel client apparaissent.
+
+  Colonnes attendues : `city`, `nb_customers`, `total_points`.
+  Tri : `city` croissant.
+ordre_important: true
+solution: |
+  SELECT c.city,
+         COUNT(*) AS nb_customers,
+         SUM(c.loyalty_points) AS total_points
+  FROM customers c
+  WHERE EXISTS (
+      SELECT 1
+      FROM orders o
+      WHERE o.customer_id = c.id
+        AND o.status = 'delivered'
+  )
+  GROUP BY c.city
+  ORDER BY c.city;
+requete_piege: |
+  SELECT c.city,
+         COUNT(DISTINCT c.id) AS nb_customers,
+         SUM(c.loyalty_points) AS total_points
+  FROM customers c
+  JOIN orders o ON o.customer_id = c.id
+  WHERE o.status = 'delivered'
+  GROUP BY c.city
+  ORDER BY c.city;
+indices:
+  - "Commence par la liste des clients concernés, sans agrégat. Puis vérifie combien de lignes chaque client occupe avant le `GROUP BY`."
+  - "Un `DISTINCT` peut réparer un comptage, mais pas une somme : si la ligne d'un client est répétée, ses points sont additionnés plusieurs fois. Ne laisse pas `orders` multiplier les clients."
+  - "Garde `customers` seul dans le `FROM`, filtre avec `WHERE EXISTS (SELECT 1 FROM orders o WHERE o.customer_id = c.id AND o.status = 'delivered')`, puis groupe par ville."
+explication: |
+  `EXISTS` sélectionne chaque client une seule fois ; le `GROUP BY city`
+  agrège ensuite des lignes de clients, donc chaque client compte une fois
+  dans `COUNT(*)` et ses points une fois dans le `SUM`. Dans les données
+  visibles : Bordeaux 1 client / 900 points, Lyon 1 / 1200, Nantes 1 / 5200,
+  Paris 2 / 2950 (Karim Saidi 350 + Camille Perrin 2600).
+
+  La requête piège joint `orders` avant d'agréger : un client livré deux
+  fois occupe deux lignes. Le `COUNT(DISTINCT c.id)` masque le problème
+  (le nombre de clients est juste, comme une liste en `SELECT DISTINCT`
+  serait juste), mais le `SUM` additionne chaque ligne : Julie Bernard (1),
+  livrée deux fois, compte 2400 points pour Lyon au lieu de 1200, et Amélie
+  Roy (5) compte 10400 pour Nantes au lieu de 5200.

@@ -1,0 +1,49 @@
+id: using-natural-03
+titre: Délai de paiement
+notion: 12-using-natural
+difficulte: facile
+schema: shop
+enonce: |
+  La comptabilité veut mesurer le délai entre une commande et chacun de ses
+  paiements. Pour **chaque paiement**, elle veut la commande payée, la date
+  de commande, le jour du paiement et le nombre de jours écoulés
+  (`paid_at` ramené à une date, moins `order_date`).
+
+  Colonnes attendues : `payment_id`, `order_id`, `order_date`, `paid_on`, `delay_days`.
+  Tri : `payment_id` croissant.
+ordre_important: true
+solution: |
+  SELECT p.id AS payment_id,
+         o.id AS order_id,
+         o.order_date,
+         p.paid_at::date AS paid_on,
+         p.paid_at::date - o.order_date AS delay_days
+  FROM payments p
+  JOIN orders o ON o.id = p.order_id
+  ORDER BY payment_id;
+requete_piege: |
+  SELECT id AS payment_id,
+         order_id,
+         order_date,
+         paid_at::date AS paid_on,
+         paid_at::date - order_date AS delay_days
+  FROM payments
+  NATURAL JOIN orders
+  ORDER BY payment_id;
+indices:
+  - Repère la colonne de `payments` qui désigne la commande, et celle de `orders` qui lui correspond.
+  - Liste les colonnes de même nom dans `payments` et `orders` ; ce sont elles que la jointure « automatique » utiliserait.
+  - "La seule colonne commune est `id`, qui ne relie pas un paiement à sa commande : écris la condition avec `ON`."
+explication: |
+  Un paiement est relié à sa commande par `payments.order_id = orders.id`.
+  Ces colonnes n'ont pas le même nom : il faut un `ON`.
+
+  `NATURAL JOIN` cherche les colonnes de même nom ; entre `payments` et
+  `orders`, il n'y a que `id`. La requête piège relie donc le paiement n° 3
+  à la commande n° 3, quelle que soit la commande réellement payée. Sur les
+  données visibles, elle renvoie 12 lignes d'apparence correcte (même
+  nombre de colonnes, délais plausibles) au lieu de 13, avec de mauvaises
+  dates de commande et des délais faux, voire négatifs. Sur les données
+  cachées (paiements 901+, commandes 501+), elle ne renvoie aucune ligne.
+  Le jour où quelqu'un ajoute une colonne `created_at` à `payments`, la
+  jointure changerait encore de sens sans aucune erreur.

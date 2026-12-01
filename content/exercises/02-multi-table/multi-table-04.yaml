@@ -1,0 +1,48 @@
+id: multi-table-04
+titre: Étudiants par département en 2026
+notion: 02-multi-table
+difficulte: difficile
+schema: university
+enonce: |
+  Chaque département veut connaître le nombre d'étudiants qui suivent au
+  moins un de ses cours en 2026. Un cours appartient au département
+  `courses.department_id` (et non à la filière de l'étudiant). Un étudiant
+  inscrit à plusieurs cours du même département ne compte qu'**une fois**
+  pour ce département. Seuls les départements ayant au moins un inscrit en
+  2026 apparaissent.
+
+  Colonnes attendues : `department_name`, `nb_students`.
+  Tri : `nb_students` décroissant, puis `department_name` croissant.
+ordre_important: true
+solution: |
+  SELECT d.name AS department_name,
+         COUNT(DISTINCT e.student_id) AS nb_students
+  FROM departments d
+  JOIN courses c ON c.department_id = d.id
+  JOIN enrollments e ON e.course_id = c.id
+  WHERE e.year = 2026
+  GROUP BY d.id, d.name
+  ORDER BY nb_students DESC, department_name;
+requete_piege: |
+  SELECT d.name AS department_name,
+         COUNT(*) AS nb_students
+  FROM departments d
+  JOIN courses c ON c.department_id = d.id
+  JOIN enrollments e ON e.course_id = c.id
+  WHERE e.year = 2026
+  GROUP BY d.id, d.name
+  ORDER BY nb_students DESC, department_name;
+indices:
+  - "Le département n'est pas relié directement aux inscriptions. Il faut passer par une table intermédiaire."
+  - "Après la jointure, il y a une ligne par inscription. Un même étudiant peut donc apparaître plusieurs fois dans un même département."
+  - "Chaîne `departments` → `courses` → `enrollments`, filtre sur l'année, et compte `DISTINCT e.student_id`."
+explication: |
+  On passe du département à ses cours (`c.department_id = d.id`), puis des
+  cours aux inscriptions (`e.course_id = c.id`). Après la jointure, chaque
+  ligne est une inscription : il faut compter les étudiants **distincts**.
+  Dans les données visibles, Informatique compte 5 étudiants (1, 2, 5, 8,
+  11), Physique 2, Mathématiques et Philosophie 1 chacun.
+
+  La requête piège compte les lignes, donc les inscriptions. Léa Martin (1)
+  suit deux cours d'Informatique en 2026 (INF201 et INF301), Yanis Benali
+  (5) aussi (INF101 et INF302) : Informatique passe à 7 au lieu de 5.

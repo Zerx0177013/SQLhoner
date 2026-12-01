@@ -1,0 +1,62 @@
+id: left-right-04
+titre: Quantités vendues par produit
+notion: 03-left-right
+difficulte: difficile
+schema: shop
+enonce: |
+  Le gestionnaire de stock veut, pour **chaque** produit du catalogue, la
+  quantité totale vendue. Les lignes des commandes **annulées** (status
+  `'cancelled'`) sont **exclues** ; les commandes en attente, expédiées ou
+  livrées comptent. Un produit jamais vendu (ou vendu uniquement dans des
+  commandes annulées) apparaît avec 0.
+
+  Colonnes attendues : `product_id`, `product_name`, `total_quantity`.
+  Tri : `total_quantity` décroissant, puis `product_id` croissant.
+ordre_important: true
+solution: |
+  WITH sold AS (
+      SELECT oi.product_id,
+             SUM(oi.quantity) AS qty
+      FROM order_items oi
+      JOIN orders o ON o.id = oi.order_id
+      WHERE o.status <> 'cancelled'
+      GROUP BY oi.product_id
+  )
+  SELECT p.id AS product_id,
+         p.name AS product_name,
+         COALESCE(s.qty, 0) AS total_quantity
+  FROM products p
+  LEFT JOIN sold s ON s.product_id = p.id
+  ORDER BY total_quantity DESC, product_id;
+requete_piege: |
+  SELECT p.id AS product_id,
+         p.name AS product_name,
+         COALESCE(SUM(oi.quantity), 0) AS total_quantity
+  FROM products p
+  LEFT JOIN order_items oi ON oi.product_id = p.id
+  JOIN orders o ON o.id = oi.order_id
+  WHERE o.status <> 'cancelled'
+  GROUP BY p.id, p.name
+  ORDER BY total_quantity DESC, product_id;
+indices:
+  - "Trois tables interviennent : le produit, la ligne de commande et la commande, qui porte le statut. Tous les produits doivent rester."
+  - "Une jointure interne ou un filtre `WHERE` placés après une jointure externe éliminent les lignes complétées par des NULL : la jointure externe ne sert plus à rien."
+  - "Calcule d'abord les quantités vendues par produit (lignes jointes aux commandes non annulées) dans une sous-requête ou une CTE, puis attache ce résultat à `products` en conservant tous les produits, avec `COALESCE(…, 0)`."
+explication: |
+  La CTE `sold` calcule, pour chaque produit vendu, la somme des quantités
+  des commandes non annulées. On attache ensuite ce résultat à `products`
+  avec un `LEFT JOIN` : un produit absent de `sold` reçoit NULL, transformé
+  en 0 par `COALESCE`. Les 12 produits apparaissent ; la « Carte cadeau
+  50 € » (10) et la « Lampe de bureau » (11) sont à 0, et le robot
+  pâtissier (7) compte 1, sa vente de la commande 4 annulée étant écartée.
+
+  La requête piège commence bien par un `LEFT JOIN`, mais enchaîne un
+  `JOIN` interne vers `orders` et un `WHERE o.status <> 'cancelled'`. Pour
+  un produit jamais vendu, `oi.order_id` est NULL, aucune commande ne
+  correspond et la ligne est éliminée ; le `WHERE` l'éliminerait de toute
+  façon (`NULL <> 'cancelled'` n'est pas vrai). Les produits 10 et 11
+  disparaissent : 10 lignes au lieu de 12.
+
+  Autre piège voisin : mettre `o.status <> 'cancelled'` dans le `ON` d'un
+  `LEFT JOIN orders` garde les produits mais additionne quand même les
+  quantités des lignes annulées (le robot pâtissier compterait 2).

@@ -1,0 +1,42 @@
+id: on-vs-where-01
+titre: Inscriptions 2026 par cours
+notion: 10-on-vs-where
+difficulte: moyen
+schema: university
+enonce: |
+  Le secrétariat veut, pour **chaque cours**, le nombre d'étudiants inscrits
+  pour l'année 2026. Les cours sans aucun inscrit en 2026 doivent apparaître
+  avec 0.
+
+  Colonnes attendues : `course_title`, `nb_students`.
+  Tri : `nb_students` décroissant, puis `course_title` croissant.
+ordre_important: true
+solution: |
+  SELECT c.title AS course_title,
+         COUNT(e.student_id) AS nb_students
+  FROM courses c
+  LEFT JOIN enrollments e
+         ON e.course_id = c.id
+        AND e.year = 2026
+  GROUP BY c.id, c.title
+  ORDER BY nb_students DESC, course_title ASC;
+requete_piege: |
+  SELECT c.title AS course_title,
+         COUNT(*) AS nb_students
+  FROM courses c
+  LEFT JOIN enrollments e ON e.course_id = c.id
+  WHERE e.year = 2026
+  GROUP BY c.id, c.title
+  ORDER BY nb_students DESC, course_title ASC;
+indices:
+  - Tous les cours doivent apparaître, même ceux qui n'ont aucun inscrit cette année.
+  - Un filtre dans le WHERE s'applique après la jointure, y compris sur les lignes complétées par des NULL.
+  - Déplace la condition sur l'année dans le ON, et compte une colonne de enrollments plutôt que `*`.
+explication: |
+  Avec un LEFT JOIN, un cours sans inscription en 2026 produit une ligne où
+  toutes les colonnes de `enrollments` sont NULL. Le `WHERE e.year = 2026`
+  élimine ces lignes (NULL = 2026 n'est pas vrai) : le LEFT JOIN redevient un
+  INNER JOIN et les cours à 0 inscrit disparaissent. En mettant la condition
+  dans le ON, elle ne sert qu'à choisir les correspondances, et le cours est
+  gardé. Enfin, `COUNT(*)` compterait 1 pour la ligne NULL ; `COUNT(e.student_id)`
+  ignore les NULL et donne bien 0.

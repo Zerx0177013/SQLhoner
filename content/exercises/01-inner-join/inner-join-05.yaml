@@ -1,0 +1,47 @@
+id: inner-join-05
+titre: Moyenne de chaque étudiant
+notion: 01-inner-join
+difficulte: moyen
+schema: university
+enonce: |
+  Le jury veut, pour chaque étudiant ayant **au moins une note saisie**
+  (toutes années confondues), le nombre de notes saisies et sa moyenne,
+  arrondie à 2 décimales. Les inscriptions sans note (`grade` NULL) ne
+  comptent pas.
+
+  Colonnes attendues : `first_name`, `last_name`, `nb_grades`, `avg_grade`.
+  L'ordre des lignes n'a pas d'importance.
+ordre_important: false
+solution: |
+  SELECT s.first_name,
+         s.last_name,
+         COUNT(e.grade) AS nb_grades,
+         ROUND(AVG(e.grade), 2) AS avg_grade
+  FROM students s
+  JOIN enrollments e ON e.student_id = s.id
+  WHERE e.grade IS NOT NULL
+  GROUP BY s.id, s.first_name, s.last_name;
+requete_piege: |
+  SELECT s.first_name,
+         s.last_name,
+         COUNT(e.grade) AS nb_grades,
+         ROUND(AVG(e.grade), 2) AS avg_grade
+  FROM students s
+  JOIN enrollments e ON e.student_id = s.id
+  WHERE e.grade IS NOT NULL
+  GROUP BY s.first_name, s.last_name;
+indices:
+  - "Regarde la table `students` de près. Le couple prénom + nom suffit-il à distinguer deux étudiants ?"
+  - "Ce qui définit un groupe, c'est la clé de l'étudiant, même si elle n'apparaît pas dans la sortie."
+  - "Regroupe par `s.id` (en plus des colonnes affichées) : `GROUP BY s.id, s.first_name, s.last_name`."
+explication: |
+  La jointure associe chaque inscription notée à son étudiant, puis on
+  regroupe par `s.id` : deux personnes distinctes donnent deux groupes,
+  même si elles ont le même nom. On peut ajouter `first_name` et
+  `last_name` au `GROUP BY` sans rien changer, puisqu'ils dépendent de `id`.
+
+  Les données visibles contiennent deux « Léa Martin » (id 1 et 4). La
+  bonne réponse donne deux lignes : 2 notes et 15.00 de moyenne pour
+  l'étudiante 1, 3 notes et 12.67 pour l'étudiante 4. La requête piège
+  regroupe par prénom et nom : les deux Léa Martin fusionnent en une seule
+  ligne de 5 notes et 13.60 de moyenne, qui ne correspond à personne.

@@ -1,0 +1,52 @@
+id: non-equi-01
+titre: Mention de chaque note
+notion: 09-non-equi
+difficulte: facile
+schema: university
+enonce: |
+  Le jury veut la mention (`grade_bands.letter`) de chaque inscription
+  **notée**. Une note obtient la mention dont l'intervalle la contient :
+  `min_grade <= grade <= max_grade`, **bornes incluses**. Les
+  inscriptions sans note (`grade` NULL) n'apparaissent pas.
+
+  Utilise une jointure entre `enrollments` et `grade_bands` dont la
+  condition `ON` compare la note aux deux bornes du barème.
+
+  Colonnes attendues : `student_id`, `course_id`, `year`, `grade`, `letter`.
+  Tri : `student_id`, puis `course_id`, puis `year`, croissants.
+ordre_important: true
+solution: |
+  SELECT e.student_id,
+         e.course_id,
+         e.year,
+         e.grade,
+         b.letter
+  FROM enrollments e
+  JOIN grade_bands b ON e.grade BETWEEN b.min_grade AND b.max_grade
+  ORDER BY e.student_id, e.course_id, e.year;
+requete_piege: |
+  SELECT e.student_id,
+         e.course_id,
+         e.year,
+         e.grade,
+         b.letter
+  FROM enrollments e
+  JOIN grade_bands b ON e.grade > b.min_grade AND e.grade < b.max_grade
+  ORDER BY e.student_id, e.course_id, e.year;
+indices:
+  - "La condition de jointure n'est pas une égalité : une note est comparée à deux colonnes du barème."
+  - "Teste une note pile sur une borne, par exemple 16.00 ou 12.00 : à quelle mention doit-elle aller, et ta condition la retrouve-t-elle ?"
+  - "Écris `JOIN grade_bands b ON e.grade BETWEEN b.min_grade AND b.max_grade` (équivalent à `>=` et `<=`)."
+explication: |
+  `BETWEEN` inclut ses deux bornes : chaque note non NULL tombe dans
+  exactement un intervalle du barème. Une note NULL ne satisfait aucune
+  comparaison et disparaît avec la jointure interne, comme demandé. Dans
+  les données visibles : 17 inscriptions notées, 17 lignes.
+
+  La requête piège utilise des inégalités strictes. Les notes égales à une
+  borne inférieure n'ont plus de mention : 16.00 (étudiant 1 en 2025,
+  étudiant 12 en 2026), 14.00 (étudiant 1, cours 2) et 12.00 (étudiant 3
+  au cours 10, étudiant 7 au cours 6). Résultat : 12 lignes au lieu de 17.
+  Les données cachées contiennent aussi des notes à la borne supérieure
+  (9.99, 15.99) : la version `>= min_grade AND < max_grade`, qui semble
+  marcher ici, les perdrait.

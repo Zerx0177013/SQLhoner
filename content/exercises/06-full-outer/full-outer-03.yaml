@@ -1,0 +1,73 @@
+id: full-outer-03
+titre: Enseignants et étudiants par département
+notion: 06-full-outer
+difficulte: difficile
+schema: university
+enonce: |
+  Le doyen compare, pour chaque département, le nombre d'enseignants
+  rattachés (`teachers.department_id`) et le nombre d'étudiants de la
+  filière (`students.department_id`).
+
+  - On ignore les enseignants et les étudiants qui n'ont pas de
+    département (`department_id` NULL).
+  - Un département qui n'a que des enseignants, ou que des étudiants,
+    apparaît avec 0 de l'autre côté.
+  - Un département qui n'a ni enseignant ni étudiant n'apparaît pas.
+  - `department_id` ne doit jamais être NULL dans le résultat.
+
+  Colonnes attendues : `department_id`, `nb_teachers`, `nb_students`.
+  Tri : `department_id` croissant.
+ordre_important: true
+solution: |
+  SELECT COALESCE(t.department_id, s.department_id) AS department_id,
+         COALESCE(t.nb, 0) AS nb_teachers,
+         COALESCE(s.nb, 0) AS nb_students
+  FROM (
+      SELECT department_id, COUNT(*) AS nb
+      FROM teachers
+      WHERE department_id IS NOT NULL
+      GROUP BY department_id
+  ) t
+  FULL JOIN (
+      SELECT department_id, COUNT(*) AS nb
+      FROM students
+      WHERE department_id IS NOT NULL
+      GROUP BY department_id
+  ) s ON s.department_id = t.department_id
+  ORDER BY department_id;
+requete_piege: |
+  SELECT t.department_id AS department_id,
+         COALESCE(t.nb, 0) AS nb_teachers,
+         COALESCE(s.nb, 0) AS nb_students
+  FROM (
+      SELECT department_id, COUNT(*) AS nb
+      FROM teachers
+      WHERE department_id IS NOT NULL
+      GROUP BY department_id
+  ) t
+  FULL JOIN (
+      SELECT department_id, COUNT(*) AS nb
+      FROM students
+      WHERE department_id IS NOT NULL
+      GROUP BY department_id
+  ) s ON s.department_id = t.department_id
+  ORDER BY department_id;
+indices:
+  - "Certains départements n'ont que des enseignants, d'autres que des étudiants. Que deviennent-ils si tu pars d'une seule des deux tables ?"
+  - "Sur une ligne qui n'existe que d'un côté, toutes les colonnes de l'autre côté valent NULL, y compris sa copie de `department_id`. Prends la clé du côté qui n'est pas NULL."
+  - "Rapproche les deux sous-requêtes par un `FULL JOIN … ON s.department_id = t.department_id`, et affiche `COALESCE(t.department_id, s.department_id)` ainsi que `COALESCE(t.nb, 0)` et `COALESCE(s.nb, 0)`."
+explication: |
+  Chaque sous-requête produit un comptage par département. Le `FULL JOIN`
+  les rapproche en gardant les départements présents d'un seul côté, et
+  `COALESCE` fusionne les deux clés : sur une ligne venue uniquement des
+  étudiants, `t.department_id` est NULL et c'est `s.department_id` qui
+  donne le département. Dans les données visibles : département 1 → 3
+  enseignants / 5 étudiants, 2 → 2 / 3, 3 → 1 / 2, 4 (Philosophie, aucun
+  enseignant) → 0 / 1, 5 (Langues, aucun étudiant) → 1 / 0. Le filtre
+  `IS NOT NULL` est nécessaire : sans lui, le groupe NULL des enseignants
+  et celui des étudiants ne se correspondraient pas (NULL = NULL n'est pas
+  vrai) et donneraient deux lignes de plus.
+
+  La requête piège n'affiche que `t.department_id`. Pour le département 4,
+  qui n'existe que du côté des étudiants, cette colonne vaut NULL : la
+  ligne sort comme (NULL, 0, 1) au lieu de (4, 0, 1).

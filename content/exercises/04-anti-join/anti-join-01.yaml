@@ -1,0 +1,49 @@
+id: anti-join-01
+titre: Clients qui n'ont jamais commandé
+notion: 04-anti-join
+difficulte: facile
+schema: shop
+enonce: |
+  Le service marketing veut relancer les clients qui n'ont **jamais passé
+  aucune commande** (quel que soit le statut : un client dont la seule
+  commande est annulée a quand même commandé).
+
+  Utilise un `LEFT JOIN` de `customers` vers `orders`, puis ne garde que
+  les clients sans correspondance (`IS NULL`).
+
+  Colonnes attendues : `customer_id`, `first_name`, `last_name`, `email`.
+  Tri : `customer_id` croissant.
+ordre_important: true
+solution: |
+  SELECT c.id AS customer_id,
+         c.first_name,
+         c.last_name,
+         c.email
+  FROM customers c
+  LEFT JOIN orders o ON o.customer_id = c.id
+  WHERE o.id IS NULL
+  ORDER BY customer_id;
+requete_piege: |
+  SELECT c.id AS customer_id,
+         c.first_name,
+         c.last_name,
+         c.email
+  FROM customers c
+  JOIN orders o ON o.customer_id = c.id
+  WHERE o.id IS NULL
+  ORDER BY customer_id;
+indices:
+  - "Un client sans commande n'a, par définition, aucune ligne correspondante dans `orders`. Une jointure interne le fait donc disparaître."
+  - "Après une jointure externe, les clients sans commande ont des NULL dans toutes les colonnes de `orders`. Teste une colonne qui n'est jamais NULL pour une vraie commande."
+  - "Écris `LEFT JOIN orders o ON o.customer_id = c.id` puis `WHERE o.id IS NULL`."
+explication: |
+  Le `LEFT JOIN` garde tous les clients. Pour un client sans commande, la
+  ligne est complétée par des NULL, et `o.id IS NULL` ne garde que ces
+  lignes-là (une vraie commande a toujours un `id`). Dans les données
+  visibles : Bruno Lemaire (6), Sofia Costa (7) et Léo Gauthier (10).
+  Julie Bernard (3), dont la seule commande est annulée, n'en fait pas
+  partie.
+
+  La requête piège utilise une jointure interne : les clients sans commande
+  sont éliminés dès la jointure, et chaque ligne restante a un `o.id` non
+  NULL. Le `WHERE o.id IS NULL` ne garde donc rien : 0 ligne au lieu de 3.

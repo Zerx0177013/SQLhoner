@@ -1,0 +1,45 @@
+id: full-outer-01
+titre: Rapprochement catégories et produits
+notion: 06-full-outer
+difficulte: facile
+schema: shop
+enonce: |
+  Le responsable du catalogue fait un rapprochement complet entre les
+  catégories et les produits. Il veut voir **chaque produit avec sa
+  catégorie**, mais aussi :
+  - les produits **sans catégorie** (`category_id` NULL), avec
+    `category_name` à NULL ;
+  - les catégories **sans aucun produit direct**, avec `product_name` à
+    NULL.
+
+  Utilise un `FULL JOIN` entre `categories` et `products`.
+
+  Colonnes attendues : `category_name`, `product_name`.
+  L'ordre des lignes n'a pas d'importance.
+ordre_important: false
+solution: |
+  SELECT c.name AS category_name,
+         p.name AS product_name
+  FROM categories c
+  FULL JOIN products p ON p.category_id = c.id;
+requete_piege: |
+  SELECT c.name AS category_name,
+         p.name AS product_name
+  FROM categories c
+  LEFT JOIN products p ON p.category_id = c.id;
+indices:
+  - "Il y a des orphelins des deux côtés : des catégories sans produit et des produits sans catégorie."
+  - "Un `LEFT JOIN` ne garde que les orphelins de la table de gauche. Il faut une jointure qui garde ceux des deux tables."
+  - "Écris `FROM categories c FULL JOIN products p ON p.category_id = c.id`."
+explication: |
+  Le `FULL JOIN` réunit les produits et leur catégorie, puis ajoute les
+  orphelins des deux côtés, complétés par des NULL. Dans les données
+  visibles : 12 lignes produit-catégorie ou produit sans catégorie, dont
+  « Câble USB-C » et « Carte cadeau 50 € » avec `category_name` NULL, plus
+  2 catégories sans produit direct, Électronique et Jardin, avec
+  `product_name` NULL. Total : 14 lignes.
+
+  La requête piège utilise `LEFT JOIN` depuis `categories` : les catégories
+  sans produit sont bien gardées, mais les produits sans catégorie ne
+  correspondent à aucune catégorie et disparaissent. Il manque « Câble
+  USB-C » et « Carte cadeau 50 € » : 12 lignes au lieu de 14.

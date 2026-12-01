@@ -1,0 +1,47 @@
+id: self-join-01
+titre: Cours et prérequis
+notion: 07-self-join
+difficulte: facile
+schema: university
+enonce: |
+  La scolarité prépare la brochure des cours. Pour chaque cours **qui a un
+  prérequis** (`courses.prerequisite_id` non NULL), elle veut le code et
+  le titre du cours, et le **code du cours prérequis**.
+
+  Le prérequis est lui-même une ligne de `courses` : joins `courses` avec
+  elle-même, sous deux alias (`c` pour le cours, `p` pour son prérequis).
+
+  Colonnes attendues : `course_code`, `course_title`, `prerequisite_code`.
+  Tri : `course_code` croissant.
+ordre_important: true
+solution: |
+  SELECT c.code AS course_code,
+         c.title AS course_title,
+         p.code AS prerequisite_code
+  FROM courses c
+  JOIN courses p ON p.id = c.prerequisite_id
+  ORDER BY course_code;
+requete_piege: |
+  SELECT c.code AS course_code,
+         c.title AS course_title,
+         p.code AS prerequisite_code
+  FROM courses c
+  JOIN courses p ON p.prerequisite_id = c.id
+  ORDER BY course_code;
+indices:
+  - "Le prérequis du cours `c` est la ligne de `courses` dont l'identifiant est écrit dans `c.prerequisite_id`."
+  - "Vérifie le sens de la condition : quelle colonne de `c` et quelle colonne de `p` doivent être égales ? Dans le mauvais sens, tu obtiens les cours qui exigent `c`."
+  - "Écris `JOIN courses p ON p.id = c.prerequisite_id`."
+explication: |
+  L'alias `c` parcourt les cours, l'alias `p` les prérequis. La condition
+  `p.id = c.prerequisite_id` associe à chaque cours la ligne de son
+  prérequis ; les cours sans prérequis n'ont pas de correspondance et ne
+  sont pas listés. Dans les données visibles : INF201 → INF101, INF301 →
+  INF201, INF302 → INF201, INF401 → INF301, MAT201 → MAT101, MAT301 →
+  MAT201 (6 lignes).
+
+  La requête piège inverse la condition : `p.prerequisite_id = c.id`
+  cherche les cours `p` dont `c` est le prérequis. On obtient les « cours
+  suivants » : INF101 → INF201, INF201 → INF301, INF201 → INF302, etc.
+  Il y a aussi 6 lignes, mais avec les rôles inversés : INF101 apparaît
+  (alors qu'il n'a aucun prérequis) et INF401, qui en a un, disparaît.

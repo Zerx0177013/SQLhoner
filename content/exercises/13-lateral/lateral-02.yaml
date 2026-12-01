@@ -1,0 +1,65 @@
+id: lateral-02
+titre: Les deux meilleures notes 2026 de chaque cours
+notion: 13-lateral
+difficulte: moyen
+schema: university
+enonce: |
+  Pour le palmarès 2026, la scolarité veut, pour chaque cours, les **deux
+  meilleures notes** obtenues en 2026 (`enrollments.year = 2026`), avec
+  l'étudiant concerné. Un cours qui n'a qu'une note 2026 n'affiche qu'une
+  ligne ; un cours sans aucune note 2026 n'apparaît pas. En cas d'égalité de
+  note, départage par `student_id` croissant.
+
+  Colonnes attendues : `course_code`, `student_id`, `last_name`, `grade`.
+  Tri : `course_code` croissant, puis `grade` décroissant, puis `student_id`
+  croissant.
+ordre_important: true
+solution: |
+  SELECT c.code AS course_code,
+         t.student_id,
+         s.last_name,
+         t.grade
+  FROM courses c
+  CROSS JOIN LATERAL (
+    SELECT e.student_id, e.grade
+    FROM enrollments e
+    WHERE e.course_id = c.id
+      AND e.year = 2026
+      AND e.grade IS NOT NULL
+    ORDER BY e.grade DESC, e.student_id
+    LIMIT 2
+  ) t
+  JOIN students s ON s.id = t.student_id
+  ORDER BY course_code, t.grade DESC, t.student_id;
+requete_piege: |
+  SELECT c.code AS course_code,
+         t.student_id,
+         s.last_name,
+         t.grade
+  FROM courses c
+  CROSS JOIN LATERAL (
+    SELECT e.student_id, e.grade
+    FROM enrollments e
+    WHERE e.course_id = c.id
+      AND e.year = 2026
+    ORDER BY e.grade DESC, e.student_id
+    LIMIT 2
+  ) t
+  JOIN students s ON s.id = t.student_id
+  WHERE t.grade IS NOT NULL
+  ORDER BY course_code, t.grade DESC, t.student_id;
+indices:
+  - "Pour chaque cours, il faut trier ses inscriptions 2026 et n'en garder que deux : une sous-requête qui voit le cours courant fait l'affaire."
+  - "Toutes les inscriptions 2026 n'ont pas encore de note. Où se placent-elles quand tu tries par note décroissante ?"
+  - "Dans PostgreSQL, `ORDER BY grade DESC` place les NULL en tête : écarte-les **dans** la sous-requête, avant le `LIMIT 2`, pas après."
+explication: |
+  La sous-requête latérale ne voit que les inscriptions 2026 du cours
+  courant, déjà débarrassées des notes NULL, les trie de la meilleure à la
+  moins bonne et en garde deux. Les cours sans note 2026 renvoient une
+  sous-requête vide et disparaissent.
+
+  La requête piège retire les NULL **après** le `LIMIT`. Or `ORDER BY grade
+  DESC` place les NULL en tête : pour le cours 1, les deux premières lignes
+  sont l'étudiant 11 (note NULL) et l'étudiant 8 (11.00) ; une fois le NULL
+  retiré, l'étudiant 5 (7.50) manque. Dans le jeu caché, le cours 45 a deux
+  notes NULL avant le 11.25 : il disparaît entièrement du palmarès.

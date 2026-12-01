@@ -1,0 +1,53 @@
+id: semi-join-02
+titre: Enseignants qui ont des inscrits en 2026
+notion: 05-semi-join
+difficulte: moyen
+schema: university
+enonce: |
+  La direction des études veut la liste des enseignants qui sont
+  responsables (`courses.teacher_id`) d'**au moins un cours ayant au moins
+  un inscrit en 2026**. Chaque enseignant n'apparaît qu'une fois, quel que
+  soit le nombre de ses cours ou de ses inscrits.
+
+  Colonnes attendues : `teacher_id`, `first_name`, `last_name`.
+  Tri : `teacher_id` croissant.
+ordre_important: true
+solution: |
+  SELECT t.id AS teacher_id,
+         t.first_name,
+         t.last_name
+  FROM teachers t
+  WHERE t.id IN (
+      SELECT c.teacher_id
+      FROM courses c
+      JOIN enrollments e ON e.course_id = c.id
+      WHERE e.year = 2026
+  )
+  ORDER BY teacher_id;
+requete_piege: |
+  SELECT t.id AS teacher_id,
+         t.first_name,
+         t.last_name
+  FROM teachers t
+  JOIN courses c ON c.teacher_id = t.id
+  JOIN enrollments e ON e.course_id = c.id
+  WHERE e.year = 2026
+  ORDER BY teacher_id;
+indices:
+  - "Combien de lignes produit la chaîne enseignant → cours → inscriptions pour un enseignant qui a 3 inscrits ?"
+  - "Les cours et les inscriptions servent seulement à tester une condition sur l'enseignant. Ils n'ont pas à multiplier ses lignes."
+  - "Garde `teachers` seul dans le `FROM` et teste `t.id IN (SELECT c.teacher_id FROM courses c JOIN enrollments e … WHERE e.year = 2026)`, ou un `EXISTS` équivalent."
+explication: |
+  La sous-requête renvoie les responsables des cours qui ont des inscrits
+  en 2026 ; `IN` garde chaque enseignant présent dans cette liste, une
+  seule fois. Les cours sans responsable donnent un `teacher_id` NULL dans
+  la liste, ce qui ne gêne pas `IN` (seul `NOT IN` est piégé par NULL).
+  Dans les données visibles : Claire Dubois (1), Marc Lefèvre (2), Julien
+  Moreau (4), Nadia Haddad (5) et Paul Garnier (6).
+
+  La requête piège joint cours et inscriptions : une ligne par inscrit.
+  Claire Dubois a 3 inscrits en 2026 au cours INF101, Marc Lefèvre 2 en
+  INF201 et 1 en INF301, Paul Garnier 2 en PHY101 : ils apparaissent 3, 3
+  et 2 fois. Résultat : 10 lignes au lieu de 5. Un `SELECT DISTINCT`
+  corrigerait cette liste, mais ne corrigerait pas une somme ou un
+  comptage calculés sur ces lignes.

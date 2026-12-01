@@ -1,0 +1,46 @@
+id: non-equi-02
+titre: Produits par gamme de prix
+notion: 09-non-equi
+difficulte: moyen
+schema: shop
+enonce: |
+  Le responsable du catalogue veut savoir combien de produits compte
+  chaque gamme de prix (`price_bands`). Un produit appartient à la gamme
+  dont l'intervalle contient son prix catalogue (`products.price`) :
+  `min_price <= price <= max_price`, bornes incluses. Les gammes ne se
+  chevauchent pas : chaque produit est compté dans **une seule** gamme.
+  Toutes les gammes apparaissent, même vides.
+
+  Colonnes attendues : `band_name`, `nb_products`.
+  Tri : `min_price` de la gamme croissant (du moins cher au plus cher).
+ordre_important: true
+solution: |
+  SELECT b.name AS band_name,
+         COUNT(p.id) AS nb_products
+  FROM price_bands b
+  LEFT JOIN products p ON p.price BETWEEN b.min_price AND b.max_price
+  GROUP BY b.id, b.name, b.min_price
+  ORDER BY b.min_price;
+requete_piege: |
+  SELECT b.name AS band_name,
+         COUNT(p.id) AS nb_products
+  FROM price_bands b
+  LEFT JOIN products p ON p.price >= b.min_price
+  GROUP BY b.id, b.name, b.min_price
+  ORDER BY b.min_price;
+indices:
+  - "Le produit et la gamme ne partagent aucune clé : la condition qui les relie compare le prix aux bornes de la gamme."
+  - "Une gamme a deux bornes. Avec la seule borne basse, un produit à 1299 € est « au-dessus de 0 € », « au-dessus de 30 € » et « au-dessus de 200 € » : il serait compté trois fois."
+  - "Relie `products` à `price_bands` avec `p.price BETWEEN b.min_price AND b.max_price`, en gardant toutes les gammes, puis compte `p.id`."
+explication: |
+  La condition `BETWEEN` rattache chaque produit à la seule gamme qui
+  contient son prix ; la jointure externe depuis `price_bands` garderait
+  une gamme vide avec 0. Dans les données visibles : Petit prix 3 (Souris,
+  Roman, Câble), Milieu de gamme 7, Haut de gamme 2 (Ordinateur portable,
+  Robot pâtissier). Total : 12, le nombre de produits.
+
+  La requête piège ne teste que la borne basse. Un produit est alors
+  rattaché à sa gamme **et** à toutes les gammes moins chères : les 12
+  produits sont dans Petit prix, les 9 produits à 30 € ou plus dans Milieu
+  de gamme, et 2 dans Haut de gamme. Résultat : 12 / 9 / 2 au lieu de
+  3 / 7 / 2, soit 23 produits comptés pour 12 existants.

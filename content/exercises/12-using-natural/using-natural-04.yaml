@@ -1,0 +1,56 @@
+id: using-natural-04
+titre: Charge d'examens par étudiant en 2026
+notion: 12-using-natural
+difficulte: difficile
+schema: university
+enonce: |
+  Le service de la vie étudiante veut, pour **chaque étudiant inscrit à au
+  moins un cours en 2026**, le nombre d'examens qu'il doit passer en 2026
+  (examens de 2026 des cours où il est inscrit en 2026) et la somme de leurs
+  coefficients. Un étudiant dont les cours de 2026 n'ont aucun examen
+  apparaît avec 0 et 0.
+
+  Colonnes attendues : `student_id`, `last_name`, `nb_exams`, `total_coefficient`.
+  Tri : `nb_exams` décroissant, puis `student_id` croissant.
+ordre_important: true
+solution: |
+  SELECT s.id AS student_id,
+         s.last_name,
+         COUNT(x.id) AS nb_exams,
+         COALESCE(SUM(x.coefficient), 0) AS total_coefficient
+  FROM students s
+  JOIN enrollments e ON e.student_id = s.id
+  LEFT JOIN exams x USING (course_id, year)
+  WHERE year = 2026
+  GROUP BY s.id, s.last_name
+  ORDER BY nb_exams DESC, student_id;
+requete_piege: |
+  SELECT s.id AS student_id,
+         s.last_name,
+         COUNT(x.id) AS nb_exams,
+         COALESCE(SUM(x.coefficient), 0) AS total_coefficient
+  FROM students s
+  JOIN enrollments e ON e.student_id = s.id
+  NATURAL LEFT JOIN exams x
+  WHERE year = 2026
+  GROUP BY s.id, s.last_name
+  ORDER BY nb_exams DESC, student_id;
+indices:
+  - Un examen concerne une inscription s'il porte sur le même cours et la même année.
+  - Une jointure « automatique » sur les colonnes de même nom compare toutes les colonnes communes à ce qui a déjà été joint à gauche, pas seulement à la dernière table.
+  - Écris explicitement les colonnes de jointure entre `enrollments` et `exams` (`USING` avec deux colonnes, ou `ON`), en jointure externe pour garder les étudiants sans examen.
+explication: |
+  Entre `enrollments` et `exams`, les colonnes communes sont exactement
+  `course_id` et `year` : `USING (course_id, year)` rattache à chaque
+  inscription les examens de son cours et de son année. La jointure externe
+  garde les inscriptions sans examen, et `COUNT(x.id)` les compte pour 0.
+  Après `USING`, la colonne fusionnée `year` vaut celle de `enrollments`
+  (côté conservé) : le `WHERE year = 2026` filtre bien les inscriptions.
+
+  `requete_piege` utilise `NATURAL LEFT JOIN exams` après la jointure
+  `students` ⋈ `enrollments`. La partie gauche contient aussi la colonne
+  `id` de `students` : la jointure naturelle exige donc en plus
+  `students.id = exams.id`. Presque aucun examen ne correspond, et presque
+  tous les étudiants affichent 0 examen ; sur les données cachées
+  (étudiants 101+, examens 201+), ils sont tous à 0. Rien ne signale
+  l'erreur : la requête s'exécute et renvoie le bon nombre de lignes.

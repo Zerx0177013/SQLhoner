@@ -1,0 +1,97 @@
+id: combined-06
+titre: Deux meilleurs clients par ville
+notion: 14-combined
+difficulte: difficile
+schema: cinema
+enonce: |
+  Le service fidélité veut récompenser, dans **chaque ville**, les deux
+  clients qui ont le plus dépensé (somme des prix de leurs billets). Seuls
+  les clients ayant acheté au moins un billet sont classés. Les ex-æquo sont
+  départagés ainsi : le plus grand nombre de billets d'abord, puis le plus
+  petit `customer_id`. Une ville avec un seul acheteur n'a qu'une ligne.
+
+  `share_pct` est la part de la dépense du client dans la dépense totale des
+  clients classés de sa ville, en pourcentage arrondi à
+  une décimale.
+
+  Colonnes attendues : `city`, `rank_in_city`, `customer_id`, `last_name`, `total_spent`, `nb_tickets`, `share_pct`.
+  Tri : `city`, puis `rank_in_city`.
+ordre_important: true
+solution: |
+  WITH spend AS (
+    SELECT c.id,
+           c.city,
+           c.last_name,
+           SUM(t.price) AS total_spent,
+           COUNT(t.id) AS nb_tickets
+    FROM customers c
+    JOIN tickets t ON t.customer_id = c.id
+    GROUP BY c.id, c.city, c.last_name
+  ),
+  ranked AS (
+    SELECT sp.*,
+           ROUND(100 * sp.total_spent
+                 / SUM(sp.total_spent) OVER (PARTITION BY sp.city), 1) AS share_pct,
+           ROW_NUMBER() OVER (PARTITION BY sp.city
+                              ORDER BY sp.total_spent DESC,
+                                       sp.nb_tickets DESC,
+                                       sp.id) AS rank_in_city
+    FROM spend sp
+  )
+  SELECT city,
+         rank_in_city,
+         id AS customer_id,
+         last_name,
+         total_spent,
+         nb_tickets,
+         share_pct
+  FROM ranked
+  WHERE rank_in_city <= 2
+  ORDER BY city, rank_in_city;
+requete_piege: |
+  WITH spend AS (
+    SELECT c.id,
+           c.city,
+           c.last_name,
+           SUM(t.price) AS total_spent,
+           COUNT(t.id) AS nb_tickets
+    FROM customers c
+    JOIN tickets t ON t.customer_id = c.id
+    GROUP BY c.id, c.city, c.last_name
+  ),
+  ranked AS (
+    SELECT sp.*,
+           ROUND(100 * sp.total_spent
+                 / SUM(sp.total_spent) OVER (PARTITION BY sp.city), 1) AS share_pct,
+           RANK() OVER (PARTITION BY sp.city
+                        ORDER BY sp.total_spent DESC) AS rank_in_city
+    FROM spend sp
+  )
+  SELECT city,
+         rank_in_city,
+         id AS customer_id,
+         last_name,
+         total_spent,
+         nb_tickets,
+         share_pct
+  FROM ranked
+  WHERE rank_in_city <= 2
+  ORDER BY city, rank_in_city;
+indices:
+  - Calcule d'abord la dépense et le nombre de billets de chaque client, puis classe les clients à l'intérieur de leur ville.
+  - Une fonction de classement qui donne le même rang aux ex-æquo peut renvoyer trois lignes pour une ville ; la règle de départage doit figurer dans le `ORDER BY` du classement.
+  - Dans une CTE, utilise `ROW_NUMBER()` partitionné par ville avec les trois critères de tri, et `SUM(...) OVER (PARTITION BY city)` pour la part ; filtre le rang à l'extérieur.
+explication: |
+  La première CTE agrège les billets par client (`JOIN` interne : seuls les
+  acheteurs sont classés, les billets anonymes n'ont pas de client). La
+  seconde calcule, sans regrouper, le total de la ville avec une fenêtre
+  `SUM` et un rang avec `ROW_NUMBER()` dont l'ordre contient toute la règle
+  de départage : chaque client reçoit un rang unique. Le filtre sur le rang
+  se fait à l'extérieur, car une fonction de fenêtre ne peut pas figurer
+  dans un `WHERE`.
+
+  `requete_piege` utilise `RANK()` trié sur la seule dépense. À Lyon, les
+  clients 6 et 9 ont tous deux dépensé 24.00 : ils reçoivent le rang 2 et la
+  ville renvoie trois lignes au lieu de deux (le client 6, qui a 4 billets
+  contre 3, devait être seul deuxième). Sur les données cachées, l'égalité
+  est en tête à Nantes.

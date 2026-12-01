@@ -1,0 +1,63 @@
+id: self-join-06
+titre: Duos d'acteurs
+notion: 07-self-join
+difficulte: difficile
+schema: cinema
+enonce: |
+  Un journaliste prépare un article sur les duos du cinéma. Il veut toutes
+  les paires de personnes ayant **joué** (rôle `actor`) dans un même film,
+  avec le nombre de films où elles ont joué toutes les deux. Seuls les rôles
+  d'acteur comptent : réaliser un film où l'autre joue ne fait pas un duo.
+
+  Chaque paire n'apparaît qu'une fois, avec le plus petit identifiant en
+  premier.
+
+  Colonnes attendues : `actor_a_id`, `actor_a_name`, `actor_b_id`, `actor_b_name`, `nb_movies`.
+  Tri : `nb_movies` décroissant, puis `actor_a_id`, puis `actor_b_id`.
+ordre_important: true
+solution: |
+  SELECT a.person_id AS actor_a_id,
+         pa.name AS actor_a_name,
+         b.person_id AS actor_b_id,
+         pb.name AS actor_b_name,
+         COUNT(*) AS nb_movies
+  FROM credits a
+  JOIN credits b
+    ON b.movie_id = a.movie_id
+   AND a.person_id < b.person_id
+  JOIN people pa ON pa.id = a.person_id
+  JOIN people pb ON pb.id = b.person_id
+  WHERE a.role = 'actor'
+    AND b.role = 'actor'
+  GROUP BY a.person_id, pa.name, b.person_id, pb.name
+  ORDER BY nb_movies DESC, actor_a_id, actor_b_id;
+requete_piege: |
+  SELECT a.person_id AS actor_a_id,
+         pa.name AS actor_a_name,
+         b.person_id AS actor_b_id,
+         pb.name AS actor_b_name,
+         COUNT(*) AS nb_movies
+  FROM credits a
+  JOIN credits b
+    ON b.movie_id = a.movie_id
+   AND a.person_id < b.person_id
+  JOIN people pa ON pa.id = a.person_id
+  JOIN people pb ON pb.id = b.person_id
+  GROUP BY a.person_id, pa.name, b.person_id, pb.name
+  ORDER BY nb_movies DESC, actor_a_id, actor_b_id;
+indices:
+  - Une paire, ce sont deux lignes du générique qui concernent le même film.
+  - Le générique mélange acteurs et réalisateurs, et une même personne peut avoir deux lignes pour un film.
+  - Joins `credits` à elle-même sur le film avec `a.person_id < b.person_id`, filtre le rôle des deux côtés, puis groupe par les deux identifiants.
+explication: |
+  L'auto-jointure de `credits` sur `movie_id` associe chaque ligne du
+  générique aux autres lignes du même film ; `a.person_id < b.person_id`
+  garde chaque paire une fois et exclut la personne avec elle-même. Le
+  filtre `role = 'actor'` des deux côtés ne garde que les rôles joués : il
+  reste au plus une ligne par personne et par film, donc `COUNT(*)` compte
+  bien des films. Grouper par `id` sépare les deux « Thomas Petit » (7 et 8).
+
+  `requete_piege` oublie le filtre sur le rôle. Les réalisateurs forment
+  alors des paires avec leurs acteurs (16 paires au lieu de 6 sur les
+  données visibles), et une personne à la fois réalisatrice et actrice est
+  comptée plusieurs fois : la paire 1 / 7 affiche 4 au lieu de 1.

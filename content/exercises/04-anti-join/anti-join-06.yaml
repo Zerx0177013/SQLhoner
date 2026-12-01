@@ -1,0 +1,55 @@
+id: anti-join-06
+titre: Clients qui n'ont jamais payé plein tarif
+notion: 04-anti-join
+difficulte: difficile
+schema: cinema
+enonce: |
+  Le cinéma veut offrir une place plein tarif aux clients inscrits qui n'ont
+  **jamais** acheté de billet plein tarif (`fare = 'full'`), y compris ceux
+  qui n'ont acheté aucun billet. Pour chacun, on veut le nombre total de
+  billets qu'il a achetés (tous tarifs confondus, 0 s'il n'en a aucun).
+
+  Colonnes attendues : `customer_id`, `last_name`, `nb_tickets`.
+  Tri : `nb_tickets` décroissant, puis `customer_id` croissant.
+ordre_important: true
+solution: |
+  SELECT c.id AS customer_id,
+         c.last_name,
+         COUNT(t.id) AS nb_tickets
+  FROM customers c
+  LEFT JOIN tickets t ON t.customer_id = c.id
+  WHERE NOT EXISTS (
+          SELECT 1
+          FROM tickets r
+          WHERE r.customer_id = c.id
+            AND r.fare = 'full'
+        )
+  GROUP BY c.id, c.last_name
+  ORDER BY nb_tickets DESC, customer_id;
+requete_piege: |
+  SELECT c.id AS customer_id,
+         c.last_name,
+         COUNT(t.id) AS nb_tickets
+  FROM customers c
+  LEFT JOIN tickets t ON t.customer_id = c.id
+  WHERE c.id NOT IN (SELECT customer_id
+                     FROM tickets
+                     WHERE fare = 'full')
+  GROUP BY c.id, c.last_name
+  ORDER BY nb_tickets DESC, customer_id;
+indices:
+  - Un client qui n'a acheté aucun billet doit-il apparaître ? Avec quelle valeur, et ta requête le garde-t-elle ?
+  - La liste des acheteurs plein tarif peut contenir des valeurs vides ; regarde ce que devient `x NOT IN (…, NULL)`.
+  - Exclus les clients avec une sous-requête corrélée `NOT EXISTS` sur leurs billets plein tarif, et compte les billets avec une jointure externe.
+explication: |
+  `NOT EXISTS` teste, client par client, s'il existe un billet plein tarif à son
+  nom : un billet anonyme (`customer_id` NULL) ne correspond à aucun client
+  et ne gêne pas. La jointure externe vers `tickets` garde les clients sans
+  billet, et `COUNT(t.id)` leur donne 0.
+
+  `requete_piege` utilise `NOT IN`. Si la sous-requête renvoie un seul NULL,
+  `c.id NOT IN (…, NULL)` vaut NULL pour tout client qui n'est pas dans la
+  liste : plus aucune ligne n'est gardée. Ici, les billets anonymes sont
+  justement plein tarif : le résultat est vide au lieu de 4 clients
+  (Manon Roux, qui n'a acheté que des billets réduits ou enfant, et les
+  trois clients sans billet).
