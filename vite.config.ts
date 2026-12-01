@@ -3,6 +3,8 @@ import { defineConfig } from 'vite'
 
 // https://vite.dev/config/
 export default defineConfig({
+  // Servi par GitHub Pages sous https://<user>.github.io/SQLhoner/
+  base: '/SQLhoner/',
   plugins: [react()],
   // PGlite charge ses fichiers .wasm / .data via import.meta.url :
   // le pré-bundling d'esbuild casserait ces chemins.
